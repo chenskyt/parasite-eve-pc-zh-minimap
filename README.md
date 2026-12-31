@@ -74,7 +74,7 @@ Full-room Walkmesh minimap, QoL fixes, and optional Simplified Chinese localizat
    - Toggle **Normal → Large → Hidden** with **`R3`** / **`M`** (auto-suppressed in menus, dialogues, and battles; Chinatown Sewers & Chrysler Building temporarily keep the upstream minimap, with custom maps considered later if needed).
    - **Automatic Room Script Parser**: Marks standard doors, NYC world-map exits (`M0000`), hidden entrances (`M016`, etc.), and **24/24 save phones** (green badge), with persistent visited-room highlights.
    - **Collectible & Mechanism Tracking**: **215 verified markers** across **113 main-story rooms** (154 chests + 45 hidden pickups + 16 keys/fuses/keycards), live actor checks, **6 pulsing mechanism markers** (`M016` / `M064` / `M097` / `M126` / `M203` / `M334`), and an accurate room completion badge (`Left: N`, `Trigger: N`, `Locked: N`, `All clear`).
-   - **Optimized Rendering**: Cached static base layer and corner badge keep moving smooth with full 60fps pulse rings.
+   - **Optimized Rendering**: Cached static base layer and corner badge keep movement smooth with full 60fps pulse rings.
 
 2. **QoL & Fixes**
    - **Smart Interact-Range Assist**: Active only on the confirm press frame with exact-hit priority and single-nearest-target fallback (4 presets in `F1`, default `+90`).
@@ -95,5 +95,5 @@ Full-room Walkmesh minimap, QoL fixes, and optional Simplified Chinese localizat
 > **Which zip to grab**: Extract the `en` zip for pure English, or the `zh2` zip for Chinese (if building from source patches, simply omit `lang/menu_zh.tsv` and `.pelang` for English).
 
 ### Notes & Credits
-- Contains **no** ROMs, saves, or third-party base `.pelang`. Source patches remain in `patches/` for transparency; `SHA256SUMS.txt` is attached to the Release. Binary asset will be removed promptly if upstream objects.
+- Contains **no** ROMs, saves, or third-party base `.pelang`. Source patches remain in `patches/` for transparency; `SHA256SUMS.txt` is attached to the Release. Binary assets will be removed promptly if upstream objects.
 - Credits: [khasinski/parasite-eve-pc](https://github.com/khasinski/parasite-eve-pc), 施珂昱 (2000), wiiiii (2011), and the [GameBanana](https://gamebanana.com/mods/752330) `.pelang` pack.
