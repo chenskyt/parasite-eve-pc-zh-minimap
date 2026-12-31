@@ -36,7 +36,7 @@
 
 2. **全房间 Walkmesh 实时俯视小地图**
    - 直接读取房间实时 3D 行走面（平面/斜坡双模式）投影到右上角 1:1 高清 HUD，随实时镜头矩阵平滑旋转，带北向罗盘与阿雅金色朝向箭头。
-   - 手柄 **`R3`** / 键盘 **`M`** 循环切换「**标准尺寸 → 放大模式 → 隐藏**」（菜单、对话、战斗自动屏蔽；唐人街下水道与克莱斯勒大厦保留官方楼层小地图）。
+   - 手柄 **`R3`** / 键盘 **`M`** 循环切换「**标准尺寸 → 放大模式 → 隐藏**」（菜单、对话、战斗自动屏蔽；唐人街下水道与克莱斯勒大厦暂时保留上游版本制作的小地图，如有需要后续考虑加入自制地图）。
    - **全自动房间脚本解析**：标注普通门、纽约大地图出口（`M0000`）、隐藏/暗门入口（含 `M016` 裂墙）与 **24 处存档电话**（绿色电话徽章）；随存档记录已访问房间，高亮未访问出口。
    - **宝箱 / 隐藏道具 / 钥匙 / 机关实时追踪**：双盘核验 **215 个标点**覆盖 **113 个主线含道具房间**（154 宝箱 + 45 隐藏道具/遮挡宝箱 + 16 钥匙/保险丝/门禁卡），拿完自动消点；新增 **6 处房内机关触发宝箱/隐藏道具**的脉冲紫金齿轮标（`M016` / `M064` / `M097` / `M126` / `M203` / `M334`），左下角进度胶囊精确区分「未拾取 / 待触发 / 待解锁 / 已全清」。
 
@@ -71,7 +71,7 @@ Full-room Walkmesh minimap, QoL fixes, and optional Simplified Chinese localizat
 
 1. **Real-Time Full-Room Walkmesh Minimap**
    - Top-right 1:1 physical-pixel HUD minimap projected from live 3D walkmesh triangles, rotating smoothly with the camera matrix, with north compass and player arrow.
-   - Toggle **Normal → Large → Hidden** with **`R3`** / **`M`** (auto-suppressed in menus, dialogues, and battles; Chinatown Sewers & Chrysler Building keep the official minimap).
+   - Toggle **Normal → Large → Hidden** with **`R3`** / **`M`** (auto-suppressed in menus, dialogues, and battles; Chinatown Sewers & Chrysler Building temporarily keep the upstream minimap, with custom maps considered later if needed).
    - **Automatic Room Script Parser**: Marks standard doors, NYC world-map exits (`M0000`), hidden entrances (`M016`, etc.), and **24/24 save phones** (green badge), with persistent visited-room highlights.
    - **Collectible & Mechanism Tracking**: **215 verified markers** across **113 main-story rooms** (154 chests + 45 hidden pickups + 16 keys/fuses/keycards), live actor checks, **6 pulsing mechanism markers** (`M016` / `M064` / `M097` / `M126` / `M203` / `M334`), and an accurate room completion badge (`Left: N`, `Trigger: N`, `Locked: N`, `All clear`).
    - **Optimized Rendering**: Cached static base layer and corner badge keep moving smooth with full 60fps pulse rings.
