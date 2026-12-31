@@ -43,7 +43,7 @@
 ### 安装方法（解压即用）
 1. 前往 [Releases](https://github.com/chenskyt/parasite-eve-pc-zh-minimap/releases/latest) 下载 `parasite-eve-pc-zh-minimap-v0.18.1-zh1-win64.zip`。
 2. 备份原本的 `parasite-eve-pc.exe`，将压缩包解压覆盖到游戏目录即可（游戏本身无硬编码路径，放任何盘都能跑）。
-3. 自备美版双光盘与社区基础包 `Parasite-Eve-Chinese-Simplified.pelang`（[GameBanana #752330](https://gamebanana.com/mods/752330)）放到 `lang/`，再运行一次 `python lang\tools\patch_pelang_mod_ui.py --apply`（如游戏不在 `D:\ParasiteEve`，改一下脚本顶部路径即可），补全原生 Mod 界面、图录、威恩工室、大地图旁白与 51 个精修字形。
+3. 自备美版双光盘与社区基础包 `Parasite-Eve-Chinese-Simplified.pelang`（[GameBanana #752330](https://gamebanana.com/mods/752330)）放到 `lang/`，再运行一次 `python lang\tools\patch_pelang_mod_ui.py --apply`（默认自动定位当前游戏目录，也可传 `--game-dir <路径>` 或设置 `PE_GAME_DIR`），补全原生 Mod 界面、图录、威恩工室、大地图旁白与 51 个精修字形。
 
 > 常用快捷键：`Esc` 画质与按键设置 · `F1` 模组总控 · `R3` / `M` 切换小地图 · `F10` / `F11` / `F12` 即时存档/读档/切换槽位。
 
@@ -79,7 +79,7 @@ Simplified Chinese localization & full-room Walkmesh minimap build based on [kha
 ### Quick Install
 1. Download `parasite-eve-pc-zh-minimap-v0.18.1-zh1-win64.zip` from [Releases](https://github.com/chenskyt/parasite-eve-pc-zh-minimap/releases/latest).
 2. Back up your original `parasite-eve-pc.exe` and extract the archive into your game folder (relative paths—works in any folder).
-3. Supply your own USA Disc 1 & 2 and base `Parasite-Eve-Chinese-Simplified.pelang` ([GameBanana #752330](https://gamebanana.com/mods/752330)) in `lang/`, then run `python lang\tools\patch_pelang_mod_ui.py --apply` once (adjust the path at the top of the script if not in `D:\ParasiteEve`).
+3. Supply your own USA Disc 1 & 2 and base `Parasite-Eve-Chinese-Simplified.pelang` ([GameBanana #752330](https://gamebanana.com/mods/752330)) in `lang/`, then run `python lang\tools\patch_pelang_mod_ui.py --apply` once (auto-detects the game folder; also accepts `--game-dir <path>` or `PE_GAME_DIR`).
 
 > Controls: `Esc` Settings · `F1` Mods · `R3` / `M` Minimap · `F10` / `F11` / `F12` Quick save / load / cycle slot.
 
