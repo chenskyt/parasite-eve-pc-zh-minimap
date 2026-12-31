@@ -30,7 +30,7 @@
 ### 功能简介
 
 1. **三层简体中文汉化**（互不冲突、不污染原版 8-bit 文本框缓冲）
-   - **PC 外层菜单全汉化（`lang/menu_zh.tsv`）**：覆盖 `Esc` 画质/按键/背景包设置、首次向导、存档导入弹窗，以及 `F1` 模组总控与全部内置 Mod 面板（**1,182 条**，免编译随时可改，默认使用微软雅黑高清字体）。
+   - **PC 外层菜单全汉化（`lang/menu_zh.tsv`）**：覆盖 `Esc` 画质/按键/背景包设置、首次向导、存档导入弹窗，以及 `F1` 模组总控与全部内置 Mod 面板（**1,194 条**，免编译随时可改，默认使用微软雅黑高清字体）。
    - **游戏内原生 Mod 面板与大地图文本（`patch_pelang_mod_ui.py`）**：可一键向基础 `.pelang` 注入 **702 条 `mod/ui/` 词条**（改装效果库、怪物图录全部 49 种怪与 107 条掉落/偷盗、**威恩工室全套界面**：补给换取/重造/服装/增格许可/装备改名/EX 继承登记与保管库等）以及原社区包遗漏的 **纽约大地图 10 处抵达地名与 4 页开场/结局旁白**（`bank/fc4679c2` + `dlg/MAP/001..014`）；补齐 **51 个**缺失汉字，全部严格对齐原版 `11×11` 基线与完整 `(+1,+1)` 阴影（17 个高频字逐像素手绘精修）。
    - **存档电话彩蛋意译（`userdata/pe_calls/lang/zh-Hans/pe1/`）**：覆盖全部 **57 通电话、321 句对话**（6 天主线、日常闲聊与联动彩蛋），人名/地名对齐经典汉化版。
 
@@ -61,26 +61,29 @@
 
 ## 🇺🇸 English
 
-Simplified Chinese localization & full-room Walkmesh minimap build based on [khasinski/parasite-eve-pc](https://github.com/khasinski/parasite-eve-pc) (`v0.18.1`).
+Full-room Walkmesh minimap, QoL fixes, and optional Simplified Chinese localization based on [khasinski/parasite-eve-pc](https://github.com/khasinski/parasite-eve-pc) (`v0.18.1`).
 
-> Early localization & QoL pass—**only Chapter 1 / Day 1 has been playtested so far**. Please report any bugs or issues in [Issues](https://github.com/chenskyt/parasite-eve-pc-zh-minimap/issues).
+**Full English support out of the box** via the `en` release package — all menus, minimap area labels, pickup badges, and save-phone calls run in pure English with zero CJK font requirement. Simplified Chinese localization is completely optional.
+
+> **Note:** Only Chapter 1 / Day 1 has been playtested so far. Please report any bugs or issues in [Issues](https://github.com/chenskyt/parasite-eve-pc-zh-minimap/issues).
 
 ### Features
 
-1. **Three-Layer Simplified Chinese Localization** (isolated from PS1 8-bit buffers)
-   - **PC Overlay Menus (`lang/menu_zh.tsv`)**: Translates `Esc` settings, wizards, and all `F1` mod panels (**1,182 entries**, hot-editable, Microsoft YaHei CJK fallback).
-   - **Native In-Game Mod UI & City Map (`patch_pelang_mod_ui.py`)**: Injects **702 `mod/ui/` entries** (Mod Catalog, full Bestiary with 49 creatures & 107 drop/steal combos, full **Wayne's Workshop** UI) plus the missing **NYC City Map bank (`bank/fc4679c2` + `dlg/MAP/001..014`: 10 arrival titles & 4 narration pages)** and **51 missing Hanzi glyphs** strictly aligned to the original `11×11` ink bounds with full `(+1,+1)` drop shadow (17 hand-polished).
-   - **Save-Phone Easter Eggs (`userdata/pe_calls/lang/zh-Hans/pe1/`)**: All **57 calls / 321 lines** translated with exact `english = <fp8>` fingerprints.
-
-2. **Real-Time Full-Room Walkmesh Minimap**
+1. **Real-Time Full-Room Walkmesh Minimap**
    - Top-right 1:1 physical-pixel HUD minimap projected from live 3D walkmesh triangles, rotating smoothly with the camera matrix, with north compass and player arrow.
    - Toggle **Normal → Large → Hidden** with **`R3`** / **`M`** (auto-suppressed in menus, dialogues, and battles; Chinatown Sewers & Chrysler Building keep the official minimap).
    - **Automatic Room Script Parser**: Marks standard doors, NYC world-map exits (`M0000`), hidden entrances (`M016`, etc.), and **24/24 save phones** (green badge), with persistent visited-room highlights.
-   - **Collectible & Mechanism Tracking**: **215 verified markers** across **113 main-story rooms** (154 chests + 45 hidden pickups + 16 keys/fuses/keycards), live actor checks, **6 pulsing mechanism markers** (`M016` / `M064` / `M097` / `M126` / `M203` / `M334`), and an accurate room completion badge.
+   - **Collectible & Mechanism Tracking**: **215 verified markers** across **113 main-story rooms** (154 chests + 45 hidden pickups + 16 keys/fuses/keycards), live actor checks, **6 pulsing mechanism markers** (`M016` / `M064` / `M097` / `M126` / `M203` / `M334`), and an accurate room completion badge (`Left: N`, `Trigger: N`, `Locked: N`, `All clear`).
+   - **Optimized Rendering**: Cached static base layer and corner badge keep moving smooth with full 60fps pulse rings.
 
-3. **QoL & Fixes**
+2. **QoL & Fixes**
    - **Smart Interact-Range Assist**: Active only on the confirm press frame with exact-hit priority and single-nearest-target fallback (4 presets in `F1`, default `+90`).
    - **2K Bestiary / Wardrobe 3D Preview Fix**: Moves previews onto a dedicated premultiplied-alpha HUD overlay with proper 16:9 aspect centering and zero flicker.
+
+3. **Three-Layer Simplified Chinese Localization *(Optional)*** (isolated from PS1 8-bit buffers)
+   - **PC Overlay Menus (`lang/menu_zh.tsv`)**: Translates `Esc` settings, wizards, all `F1` mod panels, and minimap labels/badges (**1,194 entries**, hot-editable, Microsoft YaHei CJK fallback).
+   - **Native In-Game Mod UI & City Map (`patch_pelang_mod_ui.py`)**: Injects **702 `mod/ui/` entries** (Mod Catalog, full Bestiary with 49 creatures & 107 drop/steal combos, full **Wayne's Workshop** UI) plus the missing **NYC City Map bank (`bank/fc4679c2` + `dlg/MAP/001..014`: 10 arrival titles & 4 narration pages)** and **51 missing Hanzi glyphs** strictly aligned to the original `11×11` ink bounds with full `(+1,+1)` drop shadow (17 hand-polished).
+   - **Save-Phone Easter Eggs (`userdata/pe_calls/lang/zh-Hans/pe1/`)**: All **57 calls / 321 lines** translated with exact `english = <fp8>` fingerprints (loaded only when using a `zh-Hans` `.pelang`).
 
 ### Quick Install
 1. Download from [Releases](https://github.com/chenskyt/parasite-eve-pc-zh-minimap/releases/latest): `parasite-eve-pc-minimap-v0.18.1-en-win64.zip` (pure English) or `parasite-eve-pc-minimap-v0.18.1-zh2-win64.zip` (Chinese/bilingual).
