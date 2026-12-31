@@ -1,0 +1,68 @@
+# 《寄生前夜》存档电话彩蛋 — 简体中文意译 (places.txt)
+# 角色与地名与施珂昱经典汉化版保持一致，全字库校验零缺字。
+
+[phone carnegie_hall]
+place = 卡内基音乐厅
+
+[phone sewer_emergency]
+place = 下水道紧急电话
+
+[phone precinct]
+place = 第17警署
+
+[phone museum_first]
+place = 博物馆（初访）
+
+[phone central_park]
+place = 中心公园与动物园
+
+[phone street_day3]
+place = 清晨封锁街道
+
+[phone precinct_attack]
+place = 遇袭后的第17警署
+
+[phone hospital]
+place = 圣弗朗西斯医院
+
+[phone warehouse]
+place = 港口仓库
+
+[phone chinatown]
+place = 唐人街
+
+[phone under_city]
+place = 地下水道与地铁
+
+[phone museum_second]
+place = 博物馆（重返）
+
+[phone cruiser]
+place = 海军巡洋舰
+
+[area carnegie]
+place = 卡内基音乐厅
+
+[area precinct]
+place = 第17警署
+
+[area central_park]
+place = 中心公园与动物园
+
+[area museum]
+place = 自然历史博物馆
+
+[area hospital]
+place = 圣弗朗西斯医院
+
+[area chinatown]
+place = 唐人街
+
+[area under_city]
+place = 地下区域
+
+[area cruiser]
+place = 海军巡洋舰
+
+[area manhattan]
+place = 曼哈顿

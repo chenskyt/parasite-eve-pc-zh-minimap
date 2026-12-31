@@ -1,0 +1,888 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b48d06b..4dabeea 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -228,7 +228,7 @@ if(ANDROID)
+     set_target_properties(parasite-eve-pc PROPERTIES OUTPUT_NAME main)
+     target_compile_definitions(parasite-eve-pc PRIVATE main=SDL_main)
+ else()
+-    add_executable(parasite-eve-pc src/main/boot/main.c src/main/boot/crash_report.c src/main/boot/crash_report_posix.c)
++    add_executable(parasite-eve-pc src/main/boot/main.c src/main/boot/pe_menu_zh.c src/main/boot/crash_report.c src/main/boot/crash_report_posix.c)
+     if(MINGW)
+         # The standalone Windows game must also work without MinGW runtime DLLs.
+         target_link_options(parasite-eve-pc PRIVATE -static)
+diff --git a/mods/host/pe_mod_panel.c b/mods/host/pe_mod_panel.c
+index dd2ab90..1c1ed7b 100644
+--- a/mods/host/pe_mod_panel.c
++++ b/mods/host/pe_mod_panel.c
+@@ -25,6 +25,7 @@
+ #include "pe_speed.h"
+ #include "ui/pe_ui.h"
+ #include "ui/pe_utf8.h"
++#include "../../src/main/boot/pe_menu_zh.h"
+ 
+ void pe_toast_block(int blocked);
+ void pe_toast_install(void);
+@@ -43,7 +44,7 @@ static float s_scale;
+ static int s_origin_x, s_origin_y, s_shown_w, s_shown_h; /* where the window is shown, in pixels */
+ static PsyzOverlayEventFilter_SDL3 s_prev_filter;
+ 
+-static const char *pe_panel_tr(const char *text) { return pe_l10n_ui(text); }
++static const char *pe_panel_tr(const char *text) { return pe_menu_zh_tr(pe_l10n_ui(text)); }
+ 
+ /* ---- paint ---- */
+ static int pe_visible_rows(void) { return pe_panel_visible_rows(&s_panel); }
+@@ -169,20 +170,29 @@ static void pe_arrow(float x, float y, float size, int dir, PeColor c) {
+ 
+ /* Letter-spaced text (`track` pixels between letters). Returns its width. */
+ static float pe_spaced_width(const char *text, float em, float track) {
+-    const char *p = text;
++    const char *p;
+     int letters = 0;
++    text = pe_panel_tr(text);
++    if (!text) return 0.0f;
++    if (pe_menu_zh_has_non_ascii(text)) track *= 0.30f;
++    p = text;
+     while (*p) { pe_utf8_next(&p); ++letters; }
+     return pe_ui_text_width(text, em) + (letters > 1 ? (float)(letters - 1) * track : 0);
+ }
+ 
+ static void pe_spaced(float x, float baseline, float em, float track, const char *text, PeColor c, PeAlign align) {
+     char one[8];
+-    if (align != PE_ALIGN_LEFT) x -= pe_spaced_width(text, em, track) * (align == PE_ALIGN_CENTRE ? 0.5f : 1.0f);
++    const char *orig = text;
++    text = pe_panel_tr(text);
++    if (!text) return;
++    if (align != PE_ALIGN_LEFT) x -= pe_spaced_width(orig, em, track) * (align == PE_ALIGN_CENTRE ? 0.5f : 1.0f);
++    if (pe_menu_zh_has_non_ascii(text)) track *= 0.30f;
+     while (*text) {
+         const char *next = text;
+         size_t n;
+         pe_utf8_next(&next);
+         n = (size_t)(next - text);
++        if (n >= sizeof one) n = sizeof one - 1;
+         memcpy(one, text, n);
+         one[n] = '\0';
+         pe_ui_draw_text(&s_surface, x, baseline, em, one, c, PE_ALIGN_LEFT);
+@@ -193,65 +203,94 @@ static void pe_spaced(float x, float baseline, float em, float track, const char
+ 
+ static void pe_upper(char *out, size_t size, const char *in) {
+     size_t i;
+-    for (i = 0; in[i] && i + 1 < size; ++i) out[i] = (char)(in[i] >= 'a' && in[i] <= 'z' ? in[i] - 32 : in[i]);
++    in = pe_panel_tr(in);
++    for (i = 0; in && in[i] && i + 1 < size; ++i) out[i] = (char)(in[i] >= 'a' && in[i] <= 'z' ? in[i] - 32 : in[i]);
+     out[i] = '\0';
+ }
+ 
+-/* Word-wrap `text` into up to `lines` lines of at most `width` pixels at `em`; the last line takes the rest. */
++/* Word-wrap `text` into up to `lines` lines of at most `width` pixels at `em`; CJK-aware UTF-8 wrapping. */
+ static void pe_wrapped(float x, float baseline, float step, float width, float em, int lines, const char *text, PeColor c) {
+-    char line[320];
++    char line[512];
+     int n;
+-    for (n = 0; n < lines && *text; ++n) {
+-        size_t fit = 0, i = 0;
+-        if (n < lines - 1)
+-            for (;;) {
+-                size_t next = i;
+-                while (text[next] && text[next] != ' ') ++next;
+-                if (next >= sizeof line) break;
+-                memcpy(line, text, next);
+-                line[next] = '\0';
+-                if (fit && pe_ui_text_width(line, em) > width) break;
+-                fit = next;
+-                if (!text[next]) break;
+-                i = next + 1;
++    text = pe_panel_tr(text);
++    for (n = 0; n < lines && text && *text; ++n) {
++        size_t fit = 0;
++        if (n < lines - 1) {
++            const char *p = text;
++            size_t last_brk = 0;
++            while (*p) {
++                const char *after = p;
++                uint32_t cp = pe_utf8_next(&after);
++                size_t cur_len = (size_t)(after - text);
++                if (cur_len >= sizeof line) break;
++                memcpy(line, text, cur_len);
++                line[cur_len] = '\0';
++                if (pe_ui_text_width(line, em) > width) {
++                    if (last_brk > 0) fit = last_brk;
++                    else if (fit == 0) fit = cur_len;
++                    break;
++                }
++                fit = cur_len;
++                if (cp == ' ' || pe_menu_zh_is_cjk(cp)) last_brk = cur_len;
++                p = after;
+             }
+-        else
++            if (!*p) fit = (size_t)(p - text);
++        } else {
+             fit = strlen(text);
++        }
+         if (fit >= sizeof line) fit = sizeof line - 1;
+-        if (!fit) fit = strlen(text) < sizeof line - 1 ? strlen(text) : sizeof line - 1;
++        if (!fit) {
++            const char *after = text;
++            pe_utf8_next(&after);
++            fit = (size_t)(after - text);
++        }
+         memcpy(line, text, fit);
+         line[fit] = '\0';
++        while (fit > 0 && line[fit - 1] == ' ') line[--fit] = '\0';
+         pe_ui_draw_text(&s_surface, x, baseline + step * (float)n, em, line, c, PE_ALIGN_LEFT);
+         text += fit;
+         while (*text == ' ') ++text;
+     }
+ }
+ 
+-/* `text` in up to `max` lines no wider than `width` at `em`, broken after a space, slash, backslash,
+- * comma or semicolon (a folder path is one long word); a piece with nowhere to break is cut. The
+- * line count, or -1 if it needs more lines (with `force`, the last line takes what fits). */
++/* UTF-8 & CJK safe line splitter for info row values. */
+ #define PE_INFO_LINE 200
+ static int pe_split(const char *text, float width, float em, int max, char lines[][PE_INFO_LINE], int force) {
+     int n = 0;
++    text = pe_panel_tr(text);
++    if (!text) return 0;
+     while (*text == ' ') ++text;
+     while (*text && n < max) {
+         char buf[PE_INFO_LINE];
+-        size_t len = strlen(text), fit = 0, brk = 0, i;
+-        for (i = 1; i <= len && i < sizeof buf; ++i) {
+-            memcpy(buf, text, i);
+-            buf[i] = '\0';
++        size_t len = strlen(text), fit = 0, brk = 0;
++        const char *p = text;
++        while (*p) {
++            const char *after = p;
++            uint32_t cp = pe_utf8_next(&after);
++            size_t cur = (size_t)(after - text);
++            if (cur >= sizeof buf) break;
++            memcpy(buf, text, cur);
++            buf[cur] = '\0';
+             if (pe_ui_text_width(buf, em) > width) break;
+-            fit = i;
+-            if (i == len || strchr(" /\\,;", text[i - 1])) brk = i;
++            fit = cur;
++            if (cur == len || cp == ' ' || cp == '/' || cp == '\\' || cp == ',' || cp == ';' || pe_menu_zh_is_cjk(cp)) {
++                brk = cur;
++            }
++            p = after;
+         }
+-        if (!fit) fit = 1;
+-        if (fit < len && n == max - 1 && !force) return -1;       /* doesn't fit in `max` lines */
++        if (!fit) {
++            const char *after = text;
++            pe_utf8_next(&after);
++            fit = (size_t)(after - text);
++            if (fit >= PE_INFO_LINE) fit = PE_INFO_LINE - 1;
++        }
++        if (fit < len && n == max - 1 && !force) return -1;
+         if (fit < len && brk) fit = brk;
+         memcpy(lines[n], text, fit);
+         lines[n][fit] = '\0';
+         while (fit && lines[n][fit - 1] == ' ') lines[n][--fit] = '\0';
+         ++n;
+-        text += strlen(lines[n - 1]);
++        text += fit;
+         while (*text == ' ') ++text;
+         if (n == max && *text && force) break;
+     }
+diff --git a/mods/host/ui/pe_ui_raster.c b/mods/host/ui/pe_ui_raster.c
+index ed392a4..c632df8 100644
+--- a/mods/host/ui/pe_ui_raster.c
++++ b/mods/host/ui/pe_ui_raster.c
+@@ -11,6 +11,7 @@
+ #include "pe_ui.h"
+ #include "pe_utf8.h"
+ #include "pe_localize.h"
++#include "../../../src/main/boot/pe_menu_zh.h"
+ 
+ const PeColor pe_ui_panel = {0.075f, 0.082f, 0.102f, 0.96f};
+ const PeColor pe_ui_border = {1.0f, 1.0f, 1.0f, 0.10f};
+@@ -22,15 +23,38 @@ PeColor pe_ui_alpha(PeColor c, float a) { c.a = a; return c; }
+ 
+ static stbtt_fontinfo s_font;
+ static int s_font_state;
++static stbtt_fontinfo s_cjk_font;
++static int s_cjk_ready;
+ 
+ int pe_ui_font_ready(void) {
+     int offset;
+     if (s_font_state) return s_font_state > 0;
+     offset = stbtt_GetFontOffsetForIndex(ibm_plex_sans_ttf, 0);
+     s_font_state = offset >= 0 && stbtt_InitFont(&s_font, ibm_plex_sans_ttf, offset) ? 1 : -1;
++    if (s_font_state > 0) {
++        size_t cjk_len = 0;
++        int cjk_idx = 0;
++        const uint8_t *cjk_data = pe_menu_zh_cjk_font(&cjk_len, &cjk_idx);
++        if (cjk_data && cjk_len > 0) {
++            int cjk_off = stbtt_GetFontOffsetForIndex(cjk_data, cjk_idx);
++            if (cjk_off >= 0 && (size_t)cjk_off < cjk_len &&
++                stbtt_InitFont(&s_cjk_font, cjk_data, cjk_off)) {
++                s_cjk_ready = 1;
++            }
++        }
++    }
+     return s_font_state > 0;
+ }
+ 
++static const stbtt_fontinfo *pe_ui_pick_font(uint32_t cp, float em, float *out_scale) {
++    if (cp > 0x7Fu && s_cjk_ready && stbtt_FindGlyphIndex(&s_cjk_font, (int)cp) != 0) {
++        *out_scale = stbtt_ScaleForMappingEmToPixels(&s_cjk_font, em * 0.96f);
++        return &s_cjk_font;
++    }
++    *out_scale = stbtt_ScaleForMappingEmToPixels(&s_font, em);
++    return &s_font;
++}
++
+ int pe_ui_surface_begin(PeSurface *s, int w, int h) {
+ #ifdef PE_PS5_PLUGINS
+     if (!s || w <= 0 || h <= 0 || w > 4096 || h >= 4096) return 0;
+@@ -94,32 +118,39 @@ void pe_ui_fill_round_rect(PeSurface *s, float x, float y, float w, float h, flo
+ }
+ 
+ float pe_ui_text_width(const char *text, float em) {
+-    text = pe_l10n_ui(text);
+-    const float scale = stbtt_ScaleForMappingEmToPixels(&s_font, em);
+     float width = 0.0f;
++    text = pe_menu_zh_tr(pe_l10n_ui(text));
++    if (!text) return 0.0f;
+     while (*text) {
++        uint32_t cp = pe_utf8_next(&text);
++        float scale = 0.0f;
++        const stbtt_fontinfo *f = pe_ui_pick_font(cp, em, &scale);
+         int advance, bearing;
+-        stbtt_GetCodepointHMetrics(&s_font, (int)pe_utf8_next(&text), &advance, &bearing);
++        stbtt_GetCodepointHMetrics(f, (int)cp, &advance, &bearing);
+         width += (float)advance * scale;
+     }
+     return width;
+ }
+ 
+ void pe_ui_draw_text(PeSurface *s, float x, float baseline, float em, const char *text, PeColor c, PeAlign align) {
+-    text = pe_l10n_ui(text);
+     enum { GLYPH_MAX = 256 };
+     static uint8_t glyph[GLYPH_MAX * GLYPH_MAX];
+-    const float scale = stbtt_ScaleForMappingEmToPixels(&s_font, em);
+-    const float width = pe_ui_text_width(text, em);
++    float width;
++    text = pe_menu_zh_tr(pe_l10n_ui(text));
++    if (!text) return;
++    width = pe_ui_text_width(text, em);
+     x -= align == PE_ALIGN_CENTRE ? width * 0.5f : align == PE_ALIGN_RIGHT ? width : 0.0f;
+     while (*text) {
+-        int cp = (int)pe_utf8_next(&text), advance, bearing, x0, y0, x1, y1, gx, gy;
+-        stbtt_GetCodepointHMetrics(&s_font, cp, &advance, &bearing);
+-        stbtt_GetCodepointBitmapBox(&s_font, cp, scale, scale, &x0, &y0, &x1, &y1);
++        uint32_t cp = pe_utf8_next(&text);
++        float scale = 0.0f;
++        const stbtt_fontinfo *f = pe_ui_pick_font(cp, em, &scale);
++        int advance, bearing, x0, y0, x1, y1, gx, gy;
++        stbtt_GetCodepointHMetrics(f, (int)cp, &advance, &bearing);
++        stbtt_GetCodepointBitmapBox(f, (int)cp, scale, scale, &x0, &y0, &x1, &y1);
+         if (x1 > x0 && y1 > y0 && x1 - x0 <= GLYPH_MAX && y1 - y0 <= GLYPH_MAX) {
+             const int gw = x1 - x0, gh = y1 - y0;
+             const int ox = (int)floorf(x + 0.5f) + x0, oy = (int)floorf(baseline + 0.5f) + y0;
+-            stbtt_MakeCodepointBitmap(&s_font, glyph, gw, gh, gw, scale, scale, cp);
++            stbtt_MakeCodepointBitmap(f, glyph, gw, gh, gw, scale, scale, (int)cp);
+             for (gy = 0; gy < gh; gy++)
+                 for (gx = 0; gx < gw; gx++)
+                     if (glyph[gy * gw + gx]) pe_blend(s, ox + gx, oy + gy, c, glyph[gy * gw + gx] / 255.0f);
+diff --git a/src/main/boot/pe_menu_zh.c b/src/main/boot/pe_menu_zh.c
+new file mode 100644
+index 0000000..20d8ab1
+--- /dev/null
++++ b/src/main/boot/pe_menu_zh.c
+@@ -0,0 +1,311 @@
++/* External UTF-8 menu localization dictionary (lang/menu_zh.tsv) + shared CJK TrueType font loader
++ * for the desktop Esc settings overlay and F1 Mods panel. */
++#include "pe_menu_zh.h"
++
++#include <ctype.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <SDL3/SDL.h>
++
++/* ---- UTF-8 helpers ---- */
++
++uint32_t pe_menu_zh_utf8_next(const char **p) {
++    const unsigned char *s = (const unsigned char *)(*p);
++    uint32_t cp;
++    if (!s || !*s) return 0;
++    if (s[0] < 0x80u) {
++        *p = (const char *)(s + 1);
++        return s[0];
++    }
++    if ((s[0] & 0xE0u) == 0xC0u && (s[1] & 0xC0u) == 0x80u) {
++        cp = ((uint32_t)(s[0] & 0x1Fu) << 6) | (uint32_t)(s[1] & 0x3Fu);
++        *p = (const char *)(s + 2);
++        return cp;
++    }
++    if ((s[0] & 0xF0u) == 0xE0u && (s[1] & 0xC0u) == 0x80u && (s[2] & 0xC0u) == 0x80u) {
++        cp = ((uint32_t)(s[0] & 0x0Fu) << 12) | ((uint32_t)(s[1] & 0x3Fu) << 6) | (uint32_t)(s[2] & 0x3Fu);
++        *p = (const char *)(s + 3);
++        return cp;
++    }
++    if ((s[0] & 0xF8u) == 0xF0u && (s[1] & 0xC0u) == 0x80u && (s[2] & 0xC0u) == 0x80u && (s[3] & 0xC0u) == 0x80u) {
++        cp = ((uint32_t)(s[0] & 0x07u) << 18) | ((uint32_t)(s[1] & 0x3Fu) << 12) |
++             ((uint32_t)(s[2] & 0x3Fu) << 6) | (uint32_t)(s[3] & 0x3Fu);
++        *p = (const char *)(s + 4);
++        return cp;
++    }
++    *p = (const char *)(s + 1);
++    return '?';
++}
++
++int pe_menu_zh_is_cjk(uint32_t cp) {
++    return (cp >= 0x2E80u && cp <= 0x9FFFu) ||
++           (cp >= 0xF900u && cp <= 0xFAFFu) ||
++           (cp >= 0xFE30u && cp <= 0xFE6Fu) ||
++           (cp >= 0xFF00u && cp <= 0xFFEFu) ||
++           (cp >= 0x20000u && cp <= 0x2FA1Fu);
++}
++
++int pe_menu_zh_has_non_ascii(const char *s) {
++    if (!s) return 0;
++    while (*s) {
++        if ((unsigned char)*s >= 0x80u) return 1;
++        ++s;
++    }
++    return 0;
++}
++
++/* ---- FNV-1a open-addressed dictionary ---- */
++
++enum { ZH_TABLE_CAP = 8192 };
++
++typedef struct ZhEntry {
++    char *key;
++    char *val;
++    uint32_t hash;
++} ZhEntry;
++
++static ZhEntry s_exact[ZH_TABLE_CAP];
++static ZhEntry s_lower[ZH_TABLE_CAP];
++static int s_dict_loaded = 0;
++
++static uint32_t fnv1a_exact(const char *s) {
++    uint32_t h = 2166136261u;
++    while (*s) {
++        h ^= (unsigned char)*s++;
++        h *= 16777619u;
++    }
++    return h ? h : 1u;
++}
++
++static uint32_t fnv1a_lower(const char *s) {
++    uint32_t h = 2166136261u;
++    while (*s) {
++        unsigned char c = (unsigned char)*s++;
++        if (c >= 'A' && c <= 'Z') c = (unsigned char)(c + 32u);
++        h ^= c;
++        h *= 16777619u;
++    }
++    return h ? h : 1u;
++}
++
++static int ascii_ieq(const char *a, const char *b) {
++    while (*a && *b) {
++        unsigned char ca = (unsigned char)*a++;
++        unsigned char cb = (unsigned char)*b++;
++        if (ca >= 'A' && ca <= 'Z') ca = (unsigned char)(ca + 32u);
++        if (cb >= 'A' && cb <= 'Z') cb = (unsigned char)(cb + 32u);
++        if (ca != cb) return 0;
++    }
++    return *a == '\0' && *b == '\0';
++}
++
++static char *zh_strdup(const char *s, size_t n) {
++    char *p = (char *)malloc(n + 1u);
++    if (!p) return NULL;
++    memcpy(p, s, n);
++    p[n] = '\0';
++    return p;
++}
++
++static void zh_put(ZhEntry *tbl, uint32_t h, char *k, char *v, int fold) {
++    uint32_t mask = ZH_TABLE_CAP - 1u;
++    uint32_t idx = h & mask;
++    for (uint32_t step = 0; step < ZH_TABLE_CAP; ++step) {
++        ZhEntry *e = &tbl[(idx + step) & mask];
++        if (!e->key) {
++            e->key = k;
++            e->val = v;
++            e->hash = h;
++            return;
++        }
++        if (e->hash == h && (fold ? ascii_ieq(e->key, k) : strcmp(e->key, k) == 0)) {
++            e->val = v;
++            return;
++        }
++    }
++}
++
++static const char *zh_get(const ZhEntry *tbl, uint32_t h, const char *k, int fold) {
++    uint32_t mask = ZH_TABLE_CAP - 1u;
++    uint32_t idx = h & mask;
++    for (uint32_t step = 0; step < ZH_TABLE_CAP; ++step) {
++        const ZhEntry *e = &tbl[(idx + step) & mask];
++        if (!e->key) return NULL;
++        if (e->hash == h && (fold ? ascii_ieq(e->key, k) : strcmp(e->key, k) == 0)) {
++            return e->val;
++        }
++    }
++    return NULL;
++}
++
++static FILE *open_rel_file(const char *rel) {
++    char path[1024];
++    const char *base = SDL_GetBasePath();
++    FILE *f = NULL;
++    if (base && base[0]) {
++        snprintf(path, sizeof path, "%s%s", base, rel);
++        f = fopen(path, "rb");
++        if (f) return f;
++    }
++    f = fopen(rel, "rb");
++    return f;
++}
++
++static void zh_load_dict(void) {
++    FILE *f;
++    char line[2048];
++    int first = 1;
++    if (s_dict_loaded) return;
++    s_dict_loaded = 1;
++
++    f = open_rel_file("lang/menu_zh.tsv");
++    if (!f) f = open_rel_file("userdata/lang/menu_zh.tsv");
++    if (!f) return;
++
++    while (fgets(line, (int)sizeof line, f)) {
++        char *p = line;
++        char *tab;
++        size_t len = strlen(p);
++        while (len > 0 && (p[len - 1] == '\n' || p[len - 1] == '\r')) p[--len] = '\0';
++        if (first) {
++            first = 0;
++            if (len >= 3 && (unsigned char)p[0] == 0xEF && (unsigned char)p[1] == 0xBB && (unsigned char)p[2] == 0xBF) {
++                p += 3;
++                len -= 3;
++            }
++        }
++        if (len == 0 || p[0] == '#') continue;
++        tab = strchr(p, '\t');
++        if (!tab || tab == p) continue;
++        {
++            size_t klen = (size_t)(tab - p);
++            char *vstart = tab + 1;
++            size_t vlen = strlen(vstart);
++            char *kcopy, *vcopy;
++            if (vlen == 0) continue;
++            kcopy = zh_strdup(p, klen);
++            vcopy = zh_strdup(vstart, vlen);
++            if (!kcopy || !vcopy) {
++                free(kcopy);
++                free(vcopy);
++                continue;
++            }
++            zh_put(s_exact, fnv1a_exact(kcopy), kcopy, vcopy, 0);
++            zh_put(s_lower, fnv1a_lower(kcopy), kcopy, vcopy, 1);
++        }
++    }
++    fclose(f);
++}
++
++static const char *zh_dynamic_tr(const char *en) {
++    static char ring[8][256];
++    static unsigned ring_idx = 0;
++    char *buf;
++    if (strncmp(en, "Downloading / verifying: ", 25) == 0) {
++        buf = ring[(ring_idx++) & 7u];
++        snprintf(buf, 256, "\xE6\xAD\xA3\xE5\x9C\xA8\xE4\xB8\x8B\xE8\xBD\xBD/\xE6\xA0\xA1\xE9\xAA\x8C\xEF\xBC\x9A%s", en + 25);
++        return buf;
++    }
++    if (strncmp(en, "Installed version: ", 19) == 0) {
++        const char *rest = pe_menu_zh_tr(en + 19);
++        buf = ring[(ring_idx++) & 7u];
++        snprintf(buf, 256, "\xE5\xB7\xB2\xE5\xAE\x89\xE8\xA3\x85\xE7\x89\x88\xE6\x9C\xAC\xEF\xBC\x9A%s", rest);
++        return buf;
++    }
++    if (strncmp(en, "Local pack: ", 12) == 0) {
++        const char *rest = pe_menu_zh_tr(en + 12);
++        buf = ring[(ring_idx++) & 7u];
++        snprintf(buf, 256, "\xE6\x9C\xAC\xE5\x9C\xB0\xE8\xB5\x84\xE6\xBA\x90\xE5\x8C\x85\xEF\xBC\x9A%s", rest);
++        return buf;
++    }
++    if (strncmp(en, "Background ID: ", 15) == 0) {
++        const char *rest = pe_menu_zh_tr(en + 15);
++        buf = ring[(ring_idx++) & 7u];
++        snprintf(buf, 256, "\xE5\x9C\xBA\xE6\x99\xAF\xE7\xBC\x96\xE5\x8F\xB7\xEF\xBC\x9A%s", rest);
++        return buf;
++    }
++    if (strncmp(en, "Version ", 8) == 0) {
++        buf = ring[(ring_idx++) & 7u];
++        snprintf(buf, 256, "\xE7\x89\x88\xE6\x9C\xAC %s", en + 8);
++        return buf;
++    }
++    if (strncmp(en, "Display ", 8) == 0 && strstr(en, " FPS")) {
++        buf = ring[(ring_idx++) & 7u];
++        snprintf(buf, 256, "\xE5\xB8\xA7\xE7\x8E\x87 %s", en + 8);
++        return buf;
++    }
++    return NULL;
++}
++
++const char *pe_menu_zh_tr(const char *en) {
++    const char *hit;
++    if (!en || !en[0]) return en;
++    /* Already translated (contains UTF-8 high bytes) -> fast pass-through */
++    if (pe_menu_zh_has_non_ascii(en)) return en;
++    zh_load_dict();
++    hit = zh_get(s_exact, fnv1a_exact(en), en, 0);
++    if (hit) return hit;
++    hit = zh_get(s_lower, fnv1a_lower(en), en, 1);
++    if (hit) return hit;
++    hit = zh_dynamic_tr(en);
++    if (hit) return hit;
++    return en;
++}
++
++/* ---- Shared CJK TrueType font loader ---- */
++
++static uint8_t *s_cjk_data = NULL;
++static size_t s_cjk_len = 0;
++static int s_cjk_index = 0;
++static int s_cjk_tried = 0;
++
++static int load_font_file(FILE *f) {
++    long sz;
++    uint8_t *buf;
++    if (!f) return 0;
++    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return 0; }
++    sz = ftell(f);
++    if (sz <= 1024 || sz > 64L * 1024L * 1024L) { fclose(f); return 0; }
++    if (fseek(f, 0, SEEK_SET) != 0) { fclose(f); return 0; }
++    buf = (uint8_t *)malloc((size_t)sz);
++    if (!buf) { fclose(f); return 0; }
++    if (fread(buf, 1, (size_t)sz, f) != (size_t)sz) {
++        free(buf);
++        fclose(f);
++        return 0;
++    }
++    fclose(f);
++    s_cjk_data = buf;
++    s_cjk_len = (size_t)sz;
++    s_cjk_index = 0;
++    return 1;
++}
++
++const uint8_t *pe_menu_zh_cjk_font(size_t *out_len, int *out_index) {
++    if (!s_cjk_tried) {
++        s_cjk_tried = 1;
++        static const char *const kRelFonts[] = {
++            "lang/menu_font.ttf",
++            "lang/menu_font.otf",
++            "lang/menu_font.ttc",
++        };
++        static const char *const kWinFonts[] = {
++            "C:\\Windows\\Fonts\\msyh.ttc",
++            "C:\\Windows\\Fonts\\msyh.ttf",
++            "C:\\Windows\\Fonts\\simhei.ttf",
++            "C:\\Windows\\Fonts\\simsun.ttc",
++        };
++        for (size_t i = 0; i < sizeof kRelFonts / sizeof kRelFonts[0]; ++i) {
++            if (load_font_file(open_rel_file(kRelFonts[i]))) break;
++        }
++        if (!s_cjk_data) {
++            for (size_t i = 0; i < sizeof kWinFonts / sizeof kWinFonts[0]; ++i) {
++                if (load_font_file(fopen(kWinFonts[i], "rb"))) break;
++            }
++        }
++    }
++    if (out_len) *out_len = s_cjk_len;
++    if (out_index) *out_index = s_cjk_index;
++    return s_cjk_data;
++}
+diff --git a/src/main/boot/pe_menu_zh.h b/src/main/boot/pe_menu_zh.h
+new file mode 100644
+index 0000000..fc0010f
+--- /dev/null
++++ b/src/main/boot/pe_menu_zh.h
+@@ -0,0 +1,32 @@
++#ifndef PE_MENU_ZH_H
++#define PE_MENU_ZH_H
++
++#include <stddef.h>
++#include <stdint.h>
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++/* Translate an English UI menu/overlay string via lang/menu_zh.tsv (loaded once).
++ * Returns the original pointer when no translation is found. */
++const char *pe_menu_zh_tr(const char *en);
++
++/* Decode one UTF-8 codepoint and advance *p safely. */
++uint32_t pe_menu_zh_utf8_next(const char **p);
++
++/* True when codepoint is a CJK character / full-width punctuation where line wrap is allowed. */
++int pe_menu_zh_is_cjk(uint32_t cp);
++
++/* True when string contains any non-ASCII UTF-8 byte. */
++int pe_menu_zh_has_non_ascii(const char *s);
++
++/* Shared in-memory CJK TrueType font bytes (e.g. lang/menu_font.ttf or C:\Windows\Fonts\msyh.ttc).
++ * Returns NULL if unavailable. */
++const uint8_t *pe_menu_zh_cjk_font(size_t *out_len, int *out_index);
++
++#ifdef __cplusplus
++}
++#endif
++
++#endif
+diff --git a/src/main/boot/settings_overlay.h b/src/main/boot/settings_overlay.h
+index d87f225..0026798 100644
+--- a/src/main/boot/settings_overlay.h
++++ b/src/main/boot/settings_overlay.h
+@@ -16,6 +16,7 @@
+ #define STB_TRUETYPE_IMPLEMENTATION
+ #include "stb_truetype.h"
+ #include "fonts/ibm_plex_sans.ttf.inc"
++#include "pe_menu_zh.h"
+ 
+ /* Pre-compiled and signed shaders from SDL3 GPU renderer (SPIR-V, MSL, DXIL) */
+ #include "../../../third_party/psyz/external/SDL/src/render/gpu/shaders/tri_texture.vert.spv.h"
+@@ -639,6 +640,8 @@ static void DrawChevron(OverlaySurface *s, float cx, float cy, float size,
+ 
+ static stbtt_fontinfo s_font;
+ static int s_fontState;
++static stbtt_fontinfo s_cjkFont;
++static int s_cjkFontReady;
+ 
+ static int OverlayFontReady(void) {
+     int offset;
+@@ -650,41 +653,69 @@ static int OverlayFontReady(void) {
+         s_fontState = -1;
+         return 0;
+     }
++    {
++        size_t cjkLen = 0;
++        int cjkIdx = 0;
++        const uint8_t *cjkData = pe_menu_zh_cjk_font(&cjkLen, &cjkIdx);
++        if (cjkData && cjkLen > 0) {
++            int cjkOff = stbtt_GetFontOffsetForIndex(cjkData, cjkIdx);
++            if (cjkOff >= 0 && (size_t)cjkOff < cjkLen &&
++                stbtt_InitFont(&s_cjkFont, cjkData, cjkOff)) {
++                s_cjkFontReady = 1;
++            }
++        }
++    }
+     s_fontState = 1;
+     return 1;
+ }
+ 
+-static float TextWidth(const char *text, float em) {
+-    float scale = stbtt_ScaleForMappingEmToPixels(&s_font, em);
+-    float width = 0.0f;
++static const stbtt_fontinfo *OverlayPickFont(uint32_t cp, float em, float *outScale) {
++    if (cp > 0x7Fu && s_cjkFontReady && stbtt_FindGlyphIndex(&s_cjkFont, (int)cp) != 0) {
++        *outScale = stbtt_ScaleForMappingEmToPixels(&s_cjkFont, em * 0.96f);
++        return &s_cjkFont;
++    }
++    *outScale = stbtt_ScaleForMappingEmToPixels(&s_font, em);
++    return &s_font;
++}
+ 
+-    for (; *text != '\0'; text++) {
++static float TextWidthRaw(const char *text, float em) {
++    float width = 0.0f;
++    if (!text) return 0.0f;
++    while (*text != '\0') {
++        uint32_t cp = pe_menu_zh_utf8_next(&text);
++        float scale = 0.0f;
++        const stbtt_fontinfo *f = OverlayPickFont(cp, em, &scale);
+         int advance, bearing;
+-
+-        stbtt_GetCodepointHMetrics(&s_font, (unsigned char)*text, &advance,
+-                                   &bearing);
++        stbtt_GetCodepointHMetrics(f, (int)cp, &advance, &bearing);
+         width += (float)advance * scale;
+     }
+     return width;
+ }
+ 
++static float TextWidth(const char *text, float em) {
++    return TextWidthRaw(pe_menu_zh_tr(text), em);
++}
++
+ typedef enum TextAlign { ALIGN_LEFT, ALIGN_CENTRE, ALIGN_RIGHT } TextAlign;
+ 
+-static void DrawText(OverlaySurface *s, float x, float baseline, float em,
+-                     const char *text, Color c, TextAlign align) {
++static void DrawTextRaw(OverlaySurface *s, float x, float baseline, float em,
++                        const char *text, Color c, TextAlign align) {
+     enum { GLYPH_MAX = 256 };
+     static uint8_t glyph[GLYPH_MAX * GLYPH_MAX];
+-    float scale = stbtt_ScaleForMappingEmToPixels(&s_font, em);
+-    float width = TextWidth(text, em);
++    float width;
++    if (!text) return;
++    width = TextWidthRaw(text, em);
+ 
+     x -= align == ALIGN_CENTRE ? width * 0.5f
+          : align == ALIGN_RIGHT ? width : 0.0f;
+-    for (; *text != '\0'; text++) {
+-        int codepoint = (unsigned char)*text;
++    while (*text != '\0') {
++        uint32_t cp = pe_menu_zh_utf8_next(&text);
++        float scale = 0.0f;
++        const stbtt_fontinfo *f = OverlayPickFont(cp, em, &scale);
+         int advance, bearing, x0, y0, x1, y1, gx, gy;
+ 
+-        stbtt_GetCodepointHMetrics(&s_font, codepoint, &advance, &bearing);
+-        stbtt_GetCodepointBitmapBox(&s_font, codepoint, scale, scale, &x0, &y0,
++        stbtt_GetCodepointHMetrics(f, (int)cp, &advance, &bearing);
++        stbtt_GetCodepointBitmapBox(f, (int)cp, scale, scale, &x0, &y0,
+                                     &x1, &y1);
+         if (x1 - x0 > 0 && y1 - y0 > 0 && x1 - x0 <= GLYPH_MAX &&
+             y1 - y0 <= GLYPH_MAX) {
+@@ -692,8 +723,8 @@ static void DrawText(OverlaySurface *s, float x, float baseline, float em,
+             int ox = (int)floorf(x + 0.5f) + x0;
+             int oy = (int)floorf(baseline + 0.5f) + y0;
+ 
+-            stbtt_MakeCodepointBitmap(&s_font, glyph, gw, gh, gw, scale, scale,
+-                                      codepoint);
++            stbtt_MakeCodepointBitmap(f, glyph, gw, gh, gw, scale, scale,
++                                      (int)cp);
+             for (gy = 0; gy < gh; gy++) {
+                 for (gx = 0; gx < gw; gx++) {
+                     uint8_t coverage = glyph[gy * gw + gx];
+@@ -708,6 +739,11 @@ static void DrawText(OverlaySurface *s, float x, float baseline, float em,
+     }
+ }
+ 
++static void DrawText(OverlaySurface *s, float x, float baseline, float em,
++                     const char *text, Color c, TextAlign align) {
++    DrawTextRaw(s, x, baseline, em, pe_menu_zh_tr(text), c, align);
++}
++
+ /* ---- geometry helpers ---- */
+ 
+ static int OverlayDesignHeight(int rowCount) {
+@@ -932,53 +968,86 @@ static void LookArrow(OverlaySurface *s, float x, float y, float size, int dir,
+ 
+ /* Letter-spaced text (`track` pixels between letters). */
+ static float SpacedWidth(const char *text, float em, float track) {
+-    const size_t n = strlen(text);
+-    return TextWidth(text, em) + (n > 1 ? (float)(n - 1) * track : 0.0f);
++    const char *p;
++    size_t n = 0;
++    text = pe_menu_zh_tr(text);
++    if (!text) return 0.0f;
++    if (pe_menu_zh_has_non_ascii(text)) track *= 0.30f;
++    p = text;
++    while (*p) { pe_menu_zh_utf8_next(&p); ++n; }
++    return TextWidthRaw(text, em) + (n > 1 ? (float)(n - 1) * track : 0.0f);
+ }
+ 
+ static void DrawSpaced(OverlaySurface *s, float x, float baseline, float em, float track, const char *text, Color c,
+                        TextAlign align) {
+-    char one[2] = {0, 0};
+-    if (align != ALIGN_LEFT) x -= SpacedWidth(text, em, track) * (align == ALIGN_CENTRE ? 0.5f : 1.0f);
+-    for (; *text; text++) {
+-        one[0] = *text;
+-        DrawText(s, x, baseline, em, one, c, ALIGN_LEFT);
+-        x += TextWidth(one, em) + track;
++    char one[8];
++    const char *orig = text;
++    text = pe_menu_zh_tr(text);
++    if (!text) return;
++    if (align != ALIGN_LEFT) x -= SpacedWidth(orig, em, track) * (align == ALIGN_CENTRE ? 0.5f : 1.0f);
++    if (pe_menu_zh_has_non_ascii(text)) track *= 0.30f;
++    while (*text) {
++        const char *next = text;
++        size_t n;
++        pe_menu_zh_utf8_next(&next);
++        n = (size_t)(next - text);
++        if (n >= sizeof one) n = sizeof one - 1;
++        memcpy(one, text, n);
++        one[n] = '\0';
++        DrawTextRaw(s, x, baseline, em, one, c, ALIGN_LEFT);
++        x += TextWidthRaw(one, em) + track;
++        text = next;
+     }
+ }
+ 
+ static void UpperCopy(char *out, size_t size, const char *in) {
+     size_t i;
++    in = pe_menu_zh_tr(in);
+     for (i = 0; in[i] && i + 1 < size; i++) out[i] = (char)(in[i] >= 'a' && in[i] <= 'z' ? in[i] - 32 : in[i]);
+     out[i] = '\0';
+ }
+ 
+-/* Word-wrap `text` into up to `lines` lines of at most `width` pixels; the last line takes the rest. */
++/* Word-wrap `text` into up to `lines` lines of at most `width` pixels; CJK-aware UTF-8 wrapping. */
+ static void DrawWrapped(OverlaySurface *s, float x, float baseline, float step, float width, float em, int lines,
+                         const char *text, Color c) {
+-    char line[320];
++    char line[512];
+     int n;
++    text = pe_menu_zh_tr(text);
+     for (n = 0; n < lines && text && *text; n++) {
+-        size_t fit = 0, i = 0;
+-        if (n < lines - 1)
+-            for (;;) {
+-                size_t next = i;
+-                while (text[next] && text[next] != ' ') next++;
+-                if (next >= sizeof line) break;
+-                memcpy(line, text, next);
+-                line[next] = '\0';
+-                if (fit && TextWidth(line, em) > width) break;
+-                fit = next;
+-                if (!text[next]) break;
+-                i = next + 1;
++        size_t fit = 0;
++        if (n < lines - 1) {
++            const char *p = text;
++            size_t lastBreak = 0;
++            while (*p) {
++                const char *after = p;
++                uint32_t cp = pe_menu_zh_utf8_next(&after);
++                size_t curLen = (size_t)(after - text);
++                if (curLen >= sizeof line) break;
++                memcpy(line, text, curLen);
++                line[curLen] = '\0';
++                if (TextWidthRaw(line, em) > width) {
++                    if (lastBreak > 0) fit = lastBreak;
++                    else if (fit == 0) fit = curLen;
++                    break;
++                }
++                fit = curLen;
++                if (cp == ' ' || pe_menu_zh_is_cjk(cp)) lastBreak = curLen;
++                p = after;
+             }
+-        else
++            if (!*p) fit = (size_t)(p - text);
++        } else {
+             fit = strlen(text);
++        }
+         if (fit >= sizeof line) fit = sizeof line - 1;
+-        if (!fit) fit = strlen(text) < sizeof line - 1 ? strlen(text) : sizeof line - 1;
++        if (!fit) {
++            const char *after = text;
++            pe_menu_zh_utf8_next(&after);
++            fit = (size_t)(after - text);
++        }
+         memcpy(line, text, fit);
+         line[fit] = '\0';
+-        DrawText(s, x, baseline + step * (float)n, em, line, c, ALIGN_LEFT);
++        while (fit > 0 && line[fit - 1] == ' ') line[--fit] = '\0';
++        DrawTextRaw(s, x, baseline + step * (float)n, em, line, c, ALIGN_LEFT);
+         text += fit;
+         while (*text == ' ') text++;
+     }

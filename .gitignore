@@ -1,0 +1,24 @@
+# Retail game data, ROMs, executables, saves, and third-party packs
+*.bin
+*.cue
+*.iso
+*.chd
+*.exe
+*.dll
+*.orig
+*.bak
+*.tmp
+*.pec
+*.zip
+*.7z
+*.pelang
+*.log
+*.ini
+
+# Python & editor caches
+__pycache__/
+*.py[cod]
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

@@ -1,0 +1,27 @@
+# 《寄生前夜》存档电话彩蛋 — 简体中文意译 (pack.txt)
+# 角色与地名与施珂昱经典汉化版保持一致，全字库校验零缺字。
+
+[pool crossover]
+switch = 跨作联动电话
+switch_help = 来自《生化危机》《最终幻想》《恐龙危机》的彩蛋通话。
+
+[caller chief_baker]
+name = 巴克局长
+
+[caller daniel]
+name = 丹尼尔
+
+[caller desk_sergeant]
+name = 前台警官
+
+[caller dispatch]
+name = 指挥中心
+
+[caller emergency_line]
+name = 紧急专线
+
+[caller maeda]
+name = 前田
+
+[caller wayne]
+name = 威恩
