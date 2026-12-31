@@ -51,7 +51,7 @@
 
 > 常用快捷键：`Esc` 画质与按键设置 · `F1` 模组总控 · `R3` / `M` 切换小地图 · `F10` / `F11` / `F12` 即时存档/读档/切换槽位。
 >
-> **英文模式**：小地图区域名与状态角标已改为英文基准并经 `lang/menu_zh.tsv` 映射。保留该文件即全中文；直接下载 `en` 包或删除 `lang/menu_zh.tsv`（且不放 `.pelang`），即可得到纯英文界面与小地图。
+> **选包提示**：纯英文直接解压 `en` 包即可；中文解压 `zh2` 包。若使用源码补丁自编译，不放 `lang/menu_zh.tsv` 与 `.pelang` 即纯英文。
 
 ### 声明与致谢
 - 不含游戏 ROM、存档与第三方基础 `.pelang`；仓库保留 `patches/` 源码补丁作透明核验参考，Releases 提供免编译 Win64 成品包（附 `SHA256SUMS.txt`）。如上游作者有异议将随时撤下二进制附件。
@@ -92,7 +92,7 @@ Full-room Walkmesh minimap, QoL fixes, and optional Simplified Chinese localizat
 
 > Controls: `Esc` Settings · `F1` Mods · `R3` / `M` Minimap · `F10` / `F11` / `F12` Quick save / load / cycle slot.
 >
-> **English Mode**: Both `parasite-eve-pc-minimap-v0.18.1-en-win64.zip` and the latest source patches use English base strings for all minimap area labels and pickup badges. Omit `lang/menu_zh.tsv` and `.pelang` for a pure English experience — keep them for Chinese.
+> **Which zip to grab**: Extract the `en` zip for pure English, or the `zh2` zip for Chinese (if building from source patches, simply omit `lang/menu_zh.tsv` and `.pelang` for English).
 
 ### Notes & Credits
 - Contains **no** ROMs, saves, or third-party base `.pelang`. Source patches remain in `patches/` for transparency; `SHA256SUMS.txt` is attached to the Release. Binary asset will be removed promptly if upstream objects.
