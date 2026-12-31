@@ -292,10 +292,10 @@ index ed392a4..c632df8 100644
                      if (glyph[gy * gw + gx]) pe_blend(s, ox + gx, oy + gy, c, glyph[gy * gw + gx] / 255.0f);
 diff --git a/src/main/boot/pe_menu_zh.c b/src/main/boot/pe_menu_zh.c
 new file mode 100644
-index 0000000..20d8ab1
+index 0000000..61de9b4
 --- /dev/null
 +++ b/src/main/boot/pe_menu_zh.c
-@@ -0,0 +1,311 @@
+@@ -0,0 +1,314 @@
 +/* External UTF-8 menu localization dictionary (lang/menu_zh.tsv) + shared CJK TrueType font loader
 + * for the desktop Esc settings overlay and F1 Mods panel. */
 +#include "pe_menu_zh.h"
@@ -366,6 +366,7 @@ index 0000000..20d8ab1
 +static ZhEntry s_exact[ZH_TABLE_CAP];
 +static ZhEntry s_lower[ZH_TABLE_CAP];
 +static int s_dict_loaded = 0;
++static int s_dict_active = 0;
 +
 +static uint32_t fnv1a_exact(const char *s) {
 +    uint32_t h = 2166136261u;
@@ -460,6 +461,7 @@ index 0000000..20d8ab1
 +    f = open_rel_file("lang/menu_zh.tsv");
 +    if (!f) f = open_rel_file("userdata/lang/menu_zh.tsv");
 +    if (!f) return;
++    s_dict_active = 1;
 +
 +    while (fgets(line, (int)sizeof line, f)) {
 +        char *p = line;
@@ -542,6 +544,7 @@ index 0000000..20d8ab1
 +    /* Already translated (contains UTF-8 high bytes) -> fast pass-through */
 +    if (pe_menu_zh_has_non_ascii(en)) return en;
 +    zh_load_dict();
++    if (!s_dict_active) return en;
 +    hit = zh_get(s_exact, fnv1a_exact(en), en, 0);
 +    if (hit) return hit;
 +    hit = zh_get(s_lower, fnv1a_lower(en), en, 1);
