@@ -5,7 +5,9 @@
 [![Base Commit](https://img.shields.io/badge/Commit-adea150-informational)](https://github.com/khasinski/parasite-eve-pc/commit/adea1506920c9aa46a9f2ba63d8bd7f1a0ac7bfb)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20(MSYS2%20UCRT64)-0078D6)]()
 [![Language](https://img.shields.io/badge/Language-简体中文%20%2F%20English-green)]()
+[![Release](https://img.shields.io/github/v/release/chenskyt/parasite-eve-pc-zh-minimap?label=Download)](https://github.com/chenskyt/parasite-eve-pc-zh-minimap/releases/latest)
 
+> **下载 / Download:** [Releases 最新纯补丁与资源包（不含 `.exe` / ROM / 基础 `.pelang`）](https://github.com/chenskyt/parasite-eve-pc-zh-minimap/releases/latest)
 > **语言导航 / Language:** [简体中文说明](#-简体中文) · [English Documentation](#-english)
 
 ---
