@@ -7,7 +7,7 @@
 [![Language](https://img.shields.io/badge/Language-简体中文%20%2F%20English-green)]()
 [![Release](https://img.shields.io/github/v/release/chenskyt/parasite-eve-pc-zh-minimap?label=Download)](https://github.com/chenskyt/parasite-eve-pc-zh-minimap/releases/latest)
 
-> **下载 / Download:** [Releases 最新纯补丁与资源包（不含 `.exe` / ROM / 基础 `.pelang`）](https://github.com/chenskyt/parasite-eve-pc-zh-minimap/releases/latest)
+> **下载 / Download:** [Releases 下载页（含免编译 Win64 成品包 & 纯补丁包）](https://github.com/chenskyt/parasite-eve-pc-zh-minimap/releases/latest)
 > **语言导航 / Language:** [简体中文说明](#-简体中文) · [English Documentation](#-english)
 
 ---
@@ -21,7 +21,7 @@
 > 目前只做了初步的简单汉化与功能完善工作，**尚未通关，仅实机游玩了第一章**。如果在使用中遇到任何 Bug 或其他问题，欢迎在 [Issues](https://github.com/chenskyt/parasite-eve-pc-zh-minimap/issues) 留言反馈。
 
 > [!IMPORTANT]
-> **版权与合规声明**：本仓库**不包含**任何《寄生前夜》官方游戏 ROM、存档、可执行文件（`.exe`）、或第三方汉化 `.pelang` 语言包本体。使用者需自备美版双光盘与官方/社区 `.pelang` 语言包，在本地按下方步骤构建与注入。
+> **版权与合规声明**：本仓库源码树**不包含**任何《寄生前夜》官方游戏 ROM、存档、可执行文件（`.exe`）或第三方汉化 `.pelang` 语言包本体。为方便普通玩家，[Releases](https://github.com/chenskyt/parasite-eve-pc-zh-minimap/releases/latest) 中额外提供了由上游 `adea150` 源码叠加本仓库公开补丁自编的 Windows 可执行程序（不含 ROM / 存档 / 基础 `.pelang`）；所有产物均附带 SHA-256 校验值，使用前请确认来源并自备合法美版双光盘与基础 `.pelang` 语言包。如上游作者对分发编译包有异议，将随时撤下二进制附件、仅保留纯补丁。
 
 ### 核心功能一览
 
@@ -73,7 +73,23 @@
     └── lang/zh-Hans/pe1/*.txt         # 57 通存档电话彩蛋简体中文译文（10 个文件）
 ```
 
-### 使用与编译部署步骤（Windows / MSYS2 UCRT64）
+### 快速安装（推荐：免编译 Win64 成品包）
+
+1. 前往 [Releases 最新版](https://github.com/chenskyt/parasite-eve-pc-zh-minimap/releases/latest) 下载 `parasite-eve-pc-zh-minimap-v0.18.1-zh1-win64.zip`（建议核对 `SHA256SUMS.txt`）。
+2. 先备份你原本的游戏程序，然后将压缩包内文件**直接解压覆盖**到《寄生前夜》PC 版根目录（即与原本 `parasite-eve-pc.exe` 同级的目录）：
+   - `parasite-eve-pc.exe`（已集成中文菜单、全房间小地图、智能互动判定、图鉴 2K 防闪烁与威恩工室汉化挂钩）
+   - `lang/menu_zh.tsv`（`Esc` / `F1` 中文菜单词典，免编译随时可改）
+   - `userdata/pe_calls/lang/zh-Hans/pe1/*.txt`（57 通存档电话彩蛋译文，需在游戏内 `F1 → 存档电话彩蛋 → 电话触发方式` 开启）
+3. 自备美版双光盘（`.bin`/`.cue`）并在 `lang/` 放入社区基础汉化包 `Parasite-Eve-Chinese-Simplified.pelang`（如 [GameBanana #752330](https://gamebanana.com/mods/752330)）。
+4. **（必做一次，用于补全原生 Mod 界面 / 怪物图录 / 威恩工室 / 纽约大地图旁白与 51 个精修汉字）**：按脚本顶部路径确认无误后运行：
+   ```powershell
+   python lang\tools\patch_pelang_mod_ui.py --apply
+   ```
+
+> [!TIP]
+> 解压后即用、无需安装 MSYS2 或自行编译；如杀毒软件对未签名个人编译的 `.exe` 误报，可对照本仓库 `patches/` 自行从源码编译核验。
+
+### 从源码自行编译（纯补丁包 / 开发者）
 
 > [!WARNING]
 > 请按官方 CI 使用 **MSYS2 UCRT64 GCC + Ninja** 编译（勿用 VS MSVC，否则 WAMR 汇编目标会报错）。
@@ -122,7 +138,7 @@ This repository hosts a personal, reproducible enhancement & Simplified Chinese 
 > This is an early, basic localization and enhancement pass—**the full game has not been beaten yet (only Chapter 1 / Day 1 has been playtested so far)**. If you run into any bugs or other issues, please feel free to leave a note in [Issues](https://github.com/chenskyt/parasite-eve-pc-zh-minimap/issues).
 
 > [!IMPORTANT]
-> **Copyright Notice:** This repository contains **no** copyrighted game ROMs, save files, prebuilt executables (`.exe`), or third-party `.pelang` translation binaries. Users must supply their own legal USA discs and base `.pelang` pack locally.
+> **Copyright Notice:** The repository source tree contains **no** copyrighted game ROMs, save files, executables (`.exe`), or third-party `.pelang` packs. For convenience, [Releases](https://github.com/chenskyt/parasite-eve-pc-zh-minimap/releases/latest) also provides a Windows binary compiled strictly from upstream `adea150` + the public patches in this repository (still **no** ROMs, saves, or base `.pelang` files), accompanied by `SHA256SUMS.txt`. If upstream raises any objection to redistributing compiled binaries, the binary asset will be removed promptly while keeping the patches available.
 
 ### Key Features
 
@@ -168,7 +184,14 @@ This repository hosts a personal, reproducible enhancement & Simplified Chinese 
     └── lang/zh-Hans/pe1/*.txt         # 57 translated save-phone calls (10 files)
 ```
 
-### Build & Install (Windows / MSYS2 UCRT64)
+### Quick Install (Recommended: Prebuilt Win64 Package)
+
+1. Download `parasite-eve-pc-zh-minimap-v0.18.1-zh1-win64.zip` from [Releases](https://github.com/chenskyt/parasite-eve-pc-zh-minimap/releases/latest) (verify against `SHA256SUMS.txt`).
+2. Back up your existing `parasite-eve-pc.exe`, then extract the archive directly into your Parasite Eve PC folder (merging `lang/` and `userdata/pe_calls/`).
+3. Supply your own USA Disc 1 & 2 images and place the base `Parasite-Eve-Chinese-Simplified.pelang` (e.g. [GameBanana #752330](https://gamebanana.com/mods/752330)) in `lang/`.
+4. Run `python lang\tools\patch_pelang_mod_ui.py --apply` once (adjust paths at the top of the script if needed) to inject the 702 `mod/ui/` entries, 15 NYC city map entries, and 51 aligned `11×11` Hanzi glyphs.
+
+### Build from Source (Patch-Only / Developers)
 
 ```powershell
 # 1. Clone upstream at v0.18.1 (commit adea150)
