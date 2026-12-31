@@ -1218,3 +1218,17 @@ Slightly expand confirm-interaction reach for chests, hidden pickups, and save p
 Gentle (+60)	轻微放宽 (+60)
 Standard (+90)	适中推荐 (+90)
 Wide (+120)	较宽范围 (+120)
+
+# 全房间小地图区域名与收集状态角标 (pe_room_map)
+Carnegie Hall	歌剧院
+Carnegie Sewers	歌剧院下水道
+N.Y.P.D. #17	第17警署
+St. Francis Hospital	圣弗朗西斯医院
+Aircraft Carrier	航空母舰
+Liberty Island	自由女神像
+Left: %d (+%d trig)	未拾取: %d (+%d机关)
+Left: %d (+%d locked)	未拾取: %d (+%d待解锁)
+Left: %d	未拾取: %d
+Trigger: %d	待触发: %d
+Locked: %d	待解锁: %d
+All clear	已全清
