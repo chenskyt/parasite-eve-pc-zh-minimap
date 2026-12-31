@@ -9,9 +9,11 @@
 
 ### 实机截图 / Screenshots
 
-| 标准尺寸（M043 第17警署） | 放大模式（全房俯视） | 存档电话与出口标点（M195 自然博物馆） |
-| :---: | :---: | :---: |
-| ![小地图标准尺寸](assets/minimap-normal.jpg) | ![小地图放大模式](assets/minimap-large.jpg) | ![自然博物馆存档电话与未访问出口](assets/minimap-museum-phone.jpg) |
+| 标准尺寸（M043 第17警署） | 放大模式（全房俯视） |
+| :---: | :---: |
+| ![小地图标准尺寸](assets/minimap-normal.jpg) | ![小地图放大模式](assets/minimap-large.jpg) |
+| **存档电话与未访问出口（M195 自然博物馆）** | **宝箱标点与未拾取计数（M334 歌剧院下水道）** |
+| ![自然博物馆存档电话与未访问出口](assets/minimap-museum-phone.jpg) | ![歌剧院下水道宝箱标点与未拾取计数](assets/minimap-chest.jpg) |
 
 ---
 
