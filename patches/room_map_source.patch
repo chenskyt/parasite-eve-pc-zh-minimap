@@ -1096,10 +1096,10 @@ index 2309f37..06a9a65 100644
  
 diff --git a/mods/pe_qol/pe_room_map.c b/mods/pe_qol/pe_room_map.c
 new file mode 100644
-index 0000000..0ad258b
+index 0000000..88f77d4
 --- /dev/null
 +++ b/mods/pe_qol/pe_room_map.c
-@@ -0,0 +1,2206 @@
+@@ -0,0 +1,2291 @@
 +/* Full-room Walkmesh top-down minimap for all non-Chinatown/Chrysler rooms.
 + *
 + * Step 1: High-DPI Walkmesh terrain fill (flat & sloped modes, subtle region shading,
@@ -1285,6 +1285,8 @@ index 0000000..0ad258b
 +
 +/* Rendering & smooth-camera state */
 +static PeSurface s_surface;
++static PeSurface s_bg_surface;
++static PeSurface s_badge_surface;
 +static int s_shown;
 +static int s_last_room = -1;
 +static float s_smooth_cam_rad;
@@ -1292,6 +1294,11 @@ index 0000000..0ad258b
 +static int s_frame_counter;
 +static uint64_t s_last_render_hash;
 +static int s_render_valid;
++static uint64_t s_last_bg_hash;
++static int s_bg_valid;
++static uint64_t s_last_badge_hash;
++static int s_badge_valid;
++static int s_badge_w, s_badge_h;
 +
 +/* Per-frame projected Walkmesh cache (avoids 3x redundant vertex transforms). */
 +typedef struct RMapProjTri {
@@ -2580,6 +2587,31 @@ index 0000000..0ad258b
 +    return a;
 +}
 +
++static void rmap_blit_premul(PeSurface *dst, const PeSurface *src, int dst_x, int dst_y) {
++    if (!dst->pixels || !src->pixels) return;
++    const int x0 = dst_x < 0 ? -dst_x : 0;
++    const int y0 = dst_y < 0 ? -dst_y : 0;
++    const int x1 = (dst_x + src->w > dst->w) ? (dst->w - dst_x) : src->w;
++    const int y1 = (dst_y + src->h - 1 > dst->h - 1) ? (dst->h - 1 - dst_y) : (src->h - 1);
++    for (int sy = y0; sy < y1; ++sy) {
++        const uint8_t *sp = src->pixels + ((size_t)sy * (size_t)src->w + (size_t)x0) * 4u;
++        uint8_t *dp = dst->pixels + ((size_t)(dst_y + sy) * (size_t)dst->w + (size_t)(dst_x + x0)) * 4u;
++        for (int sx = x0; sx < x1; ++sx, sp += 4, dp += 4) {
++            const unsigned sa = sp[3];
++            if (sa == 0u) continue;
++            if (sa == 255u) {
++                dp[0] = sp[0]; dp[1] = sp[1]; dp[2] = sp[2]; dp[3] = 255u;
++            } else {
++                const unsigned inv = 255u - sa;
++                dp[0] = (uint8_t)(sp[0] + (dp[0] * inv + 127u) / 255u);
++                dp[1] = (uint8_t)(sp[1] + (dp[1] * inv + 127u) / 255u);
++                dp[2] = (uint8_t)(sp[2] + (dp[2] * inv + 127u) / 255u);
++                dp[3] = (uint8_t)(sa + (dp[3] * inv + 127u) / 255u);
++            }
++        }
++    }
++}
++
 +static void rmap_hide(void) {
 +    s_render_valid = 0;
 +    if (!s_shown) return;
@@ -2838,11 +2870,9 @@ index 0000000..0ad258b
 +        }
 +    }
 +
-+    if (s_shown && pe_ui_gpu_hud_visible() && s_render_valid && rhash == s_last_render_hash) {
-+        /* When nothing changed, skip redraw completely if static, or throttle pulse to ~20Hz. */
-+        if (!has_pulse || (s_frame_counter % 3) != 0) {
-+            return 0;
-+        }
++    if (s_shown && pe_ui_gpu_hud_visible() && s_render_valid && rhash == s_last_render_hash && !has_pulse) {
++        /* Completely static frame (no player move, no state change, no pulsing rings): skip CPU & GPU work. */
++        return 0;
 +    }
 +    s_last_render_hash = rhash;
 +    s_render_valid = 1;
@@ -2945,34 +2975,14 @@ index 0000000..0ad258b
 +        }
 +    }
 +
-+    if (!pe_ui_surface_begin(&s_surface, map_w, map_h)) {
-+        rmap_hide();
-+        return 0;
-+    }
-+
 +    const float base_alpha = clampf_rm((float)s_opacity / 100.0f, 0.35f, 1.0f) *
 +                             (s_mode == RMAP_MODE_LARGE ? 0.88f : 1.0f);
-+    const float radius = clampf_rm((float)map_w * 0.035f, 7.0f, 14.0f);
-+
-+    const PeColor border_col = {0.42f, 0.78f, 0.94f, 0.65f * base_alpha};
-+    const PeColor bg_col = {0.045f, 0.070f, 0.105f, 0.86f * base_alpha};
-+    const PeColor hdr_col = {0.075f, 0.120f, 0.180f, 0.92f * base_alpha};
-+    pe_ui_fill_round_rect(&s_surface, 0.0f, 0.0f, (float)map_w, (float)map_h, radius, border_col);
-+    pe_ui_fill_round_rect(&s_surface, 1.5f, 1.5f, (float)map_w - 3.0f, (float)map_h - 3.0f,
-+                          radius - 1.5f, bg_col);
-+    pe_ui_fill_round_rect(&s_surface, 2.0f, 2.0f, (float)map_w - 4.0f, (float)header_h,
-+                          radius - 2.0f, hdr_col);
-+
 +    const int content_x0 = 4;
 +    const int content_y0 = header_h + 3;
 +    const int content_x1 = map_w - 4;
 +    const int content_y1 = map_h - 4;
 +    const float content_w = (float)(content_x1 - content_x0);
 +    const float content_h = (float)(content_y1 - content_y0);
-+
-+    for (int px = 3; px < map_w - 3; ++px) {
-+        rmap_blend_px(&s_surface, px, header_h + 2, 0.35f, 0.68f, 0.85f, 0.40f * base_alpha);
-+    }
 +
 +    const float pad_px = clampf_rm(content_w * 0.09f, 12.0f, 28.0f);
 +    const float avail_w = content_w - 2.0f * pad_px;
@@ -3003,56 +3013,142 @@ index 0000000..0ad258b
 +    const float origin_px = (float)content_x0 + content_w * 0.5f;
 +    const float origin_py = (float)content_y0 + content_h * 0.5f;
 +
-+    /* Pass 2: Convert cached rotated triangles to screen pixels & fill walkable terrain. */
-+    for (int i = 0; i < walkable_tris; ++i) {
-+        RMapProjTri *pt = &s_proj_tris[i];
-+        for (int k = 0; k < 3; ++k) {
-+            pt->mx[k] = origin_px + (pt->mx[k] - center_mx) * px_per_unit;
-+            pt->my[k] = origin_py + (pt->my[k] - center_my) * px_per_unit;
++    /* Static base layer hash: rounded panel frame, header text, Walkmesh fill, walls,
++     * save phones, and compass. Redrawn ONLY when room/camera/scroll/size/settings change,
++     * eliminating ~1M per-frame sqrtf() SDF calls and repeated stb_truetype rasterization. */
++    uint64_t bg_hash = 14695981039346656037ULL;
++    bg_hash = rmap_hash_u64(bg_hash, (uint64_t)(uint32_t)map);
++    bg_hash = rmap_hash_u64(bg_hash, (uint64_t)(uint32_t)map_w | ((uint64_t)(uint32_t)map_h << 16) |
++                                     ((uint64_t)(uint32_t)s_mode << 32) | ((uint64_t)(uint32_t)s_opacity << 36) |
++                                     ((uint64_t)(uint32_t)s_rotate << 44) | ((uint64_t)(uint32_t)s_show_phones << 45));
++    bg_hash = rmap_hash_u64(bg_hash, (uint64_t)(int64_t)(cam_rad * 10000.0f));
++    bg_hash = rmap_hash_u64(bg_hash, (uint64_t)(int64_t)(center_mx * 16.0f));
++    bg_hash = rmap_hash_u64(bg_hash, (uint64_t)(int64_t)(center_my * 16.0f));
++    bg_hash = rmap_hash_u64(bg_hash, (uint64_t)(int64_t)(px_per_unit * 1000000.0f));
++    bg_hash = rmap_hash_u64(bg_hash, (uint64_t)(uint32_t)s_phone_count | ((uint64_t)(uint32_t)walkable_tris << 16));
++
++    if (!s_bg_valid || bg_hash != s_last_bg_hash ||
++        !s_bg_surface.pixels || s_bg_surface.w != map_w || s_bg_surface.h != map_h + 1) {
++        if (!pe_ui_surface_begin(&s_bg_surface, map_w, map_h)) {
++            rmap_hide();
++            return 0;
 +        }
-+        float cr, cg, cb;
-+        rmap_region_color(pt->region, &cr, &cg, &cb);
-+        rmap_fill_tri(&s_surface, pt->mx[0], pt->my[0], pt->mx[1], pt->my[1], pt->mx[2], pt->my[2],
-+                      content_x0, content_y0, content_x1, content_y1,
-+                      cr, cg, cb, 0.90f * base_alpha);
-+    }
++        const float radius = clampf_rm((float)map_w * 0.035f, 7.0f, 14.0f);
++        const PeColor border_col = {0.42f, 0.78f, 0.94f, 0.65f * base_alpha};
++        const PeColor bg_col = {0.045f, 0.070f, 0.105f, 0.86f * base_alpha};
++        const PeColor hdr_col = {0.075f, 0.120f, 0.180f, 0.92f * base_alpha};
++        pe_ui_fill_round_rect(&s_bg_surface, 0.0f, 0.0f, (float)map_w, (float)map_h, radius, border_col);
++        pe_ui_fill_round_rect(&s_bg_surface, 1.5f, 1.5f, (float)map_w - 3.0f, (float)map_h - 3.0f,
++                              radius - 1.5f, bg_col);
++        pe_ui_fill_round_rect(&s_bg_surface, 2.0f, 2.0f, (float)map_w - 4.0f, (float)header_h,
++                              radius - 2.0f, hdr_col);
++        for (int px = 3; px < map_w - 3; ++px) {
++            rmap_blend_px(&s_bg_surface, px, header_h + 2, 0.35f, 0.68f, 0.85f, 0.40f * base_alpha);
++        }
 +
-+    /* Pass 3: Subtle internal elevation lines & crisp outer wall contours. */
-+    const float wall_half_w = (s_mode == RMAP_MODE_LARGE) ? 1.35f : 1.05f;
-+    for (int i = 0; i < walkable_tris; ++i) {
-+        const RMapProjTri *pt = &s_proj_tris[i];
-+        for (int edge = 0; edge < 3; ++edge) {
-+            const u16 nb = pt->nb[edge];
-+            const int v_a = (edge + 2) % 3;
-+            const int v_b = edge;
-+            int is_wall = 0;
-+            int is_step = 0;
++        /* Pass 2: Convert cached rotated triangles to screen pixels & fill walkable terrain. */
++        for (int i = 0; i < walkable_tris; ++i) {
++            RMapProjTri *pt = &s_proj_tris[i];
++            for (int k = 0; k < 3; ++k) {
++                pt->mx[k] = origin_px + (pt->mx[k] - center_mx) * px_per_unit;
++                pt->my[k] = origin_py + (pt->my[k] - center_my) * px_per_unit;
++            }
++            float cr, cg, cb;
++            rmap_region_color(pt->region, &cr, &cg, &cb);
++            rmap_fill_tri(&s_bg_surface, pt->mx[0], pt->my[0], pt->mx[1], pt->my[1], pt->mx[2], pt->my[2],
++                          content_x0, content_y0, content_x1, content_y1,
++                          cr, cg, cb, 0.90f * base_alpha);
++        }
 +
-+            if (nb == 0xFFFF || nb >= tri_count) {
-+                is_wall = 1;
-+            } else {
-+                u8 nb_kind = 0, nb_region = 0;
-+                (void)rmap_get_tri(db, sloped, nb, &nb_kind, &nb_region);
-+                if (nb_kind & 0x80) {
++        /* Pass 3: Subtle internal elevation lines & crisp outer wall contours. */
++        const float wall_half_w = (s_mode == RMAP_MODE_LARGE) ? 1.35f : 1.05f;
++        for (int i = 0; i < walkable_tris; ++i) {
++            const RMapProjTri *pt = &s_proj_tris[i];
++            for (int edge = 0; edge < 3; ++edge) {
++                const u16 nb = pt->nb[edge];
++                const int v_a = (edge + 2) % 3;
++                const int v_b = edge;
++                int is_wall = 0;
++                int is_step = 0;
++
++                if (nb == 0xFFFF || nb >= tri_count) {
 +                    is_wall = 1;
-+                } else if (nb_region != pt->region && pt->orig_idx < nb) {
-+                    is_step = 1;
++                } else {
++                    u8 nb_kind = 0, nb_region = 0;
++                    (void)rmap_get_tri(db, sloped, nb, &nb_kind, &nb_region);
++                    if (nb_kind & 0x80) {
++                        is_wall = 1;
++                    } else if (nb_region != pt->region && pt->orig_idx < nb) {
++                        is_step = 1;
++                    }
++                }
++
++                if (is_wall) {
++                    rmap_draw_line(&s_bg_surface, pt->mx[v_a], pt->my[v_a], pt->mx[v_b], pt->my[v_b], wall_half_w,
++                                   content_x0, content_y0, content_x1, content_y1,
++                                   0.62f, 0.90f, 1.0f, 0.96f * base_alpha);
++                } else if (is_step) {
++                    rmap_draw_line(&s_bg_surface, pt->mx[v_a], pt->my[v_a], pt->mx[v_b], pt->my[v_b], 0.70f,
++                                   content_x0, content_y0, content_x1, content_y1,
++                                   0.42f, 0.66f, 0.80f, 0.52f * base_alpha);
 +                }
 +            }
++        }
 +
-+            if (is_wall) {
-+                rmap_draw_line(&s_surface, pt->mx[v_a], pt->my[v_a], pt->mx[v_b], pt->my[v_b], wall_half_w,
-+                               content_x0, content_y0, content_x1, content_y1,
-+                               0.62f, 0.90f, 1.0f, 0.96f * base_alpha);
-+            } else if (is_step) {
-+                rmap_draw_line(&s_surface, pt->mx[v_a], pt->my[v_a], pt->mx[v_b], pt->my[v_b], 0.70f,
-+                               content_x0, content_y0, content_x1, content_y1,
-+                               0.42f, 0.66f, 0.80f, 0.52f * base_alpha);
++        /* Save phones are static per room and belong cleanly in the cached base layer. */
++        const float bg_icon_sz = clampf_rm((float)map_w * 0.025f, 5.2f, 10.5f);
++        if (s_show_phones) {
++            for (int i = 0; i < s_phone_count; ++i) {
++                const float pmx = (float)s_phones[i].x * rx + (float)s_phones[i].z * rz;
++                const float pmy = (float)s_phones[i].x * dx + (float)s_phones[i].z * dz;
++                const float ppx = origin_px + (pmx - center_mx) * px_per_unit;
++                const float ppy = origin_py + (pmy - center_my) * px_per_unit;
++                rmap_draw_phone_marker(&s_bg_surface, ppx, ppy, bg_icon_sz,
++                                       content_x0, content_y0, content_x1, content_y1, base_alpha);
 +            }
 +        }
++
++        /* Compass indicator (depends only on camera angle). */
++        if (s_rotate) {
++            const float comp_r = clampf_rm((float)map_w * 0.032f, 7.0f, 11.0f);
++            rmap_draw_compass(&s_bg_surface,
++                              (float)content_x1 - comp_r - 8.0f,
++                              (float)content_y0 + comp_r + 8.0f,
++                              comp_r, rx, rz, dx, dz,
++                              content_x0, content_y0, content_x1, content_y1, base_alpha);
++        }
++
++        /* Header title & toggle hint (stb_truetype rasterized only when base layer rebuilds). */
++        if (pe_ui_font_ready()) {
++            char title[96];
++            const char *area = rmap_area_label(map);
++            const float em = clampf_rm((float)header_h * 0.56f, 11.5f, 17.5f);
++            const float base_y = 2.0f + (float)header_h * 0.72f;
++            const PeColor title_col = {0.90f, 0.96f, 1.0f, 0.96f * base_alpha};
++            const PeColor hint_col = {0.58f, 0.76f, 0.88f, 0.85f * base_alpha};
++
++            if (area) snprintf(title, sizeof title, "M%03d %s", map, area);
++            else snprintf(title, sizeof title, "M%03d", map);
++            pe_ui_draw_text(&s_bg_surface, 9.0f, base_y, em, title, title_col, PE_ALIGN_LEFT);
++
++            const char *hint = (s_mode == RMAP_MODE_LARGE) ? "R3/M" : "R3";
++            pe_ui_draw_text(&s_bg_surface, (float)map_w - 9.0f, base_y, em * 0.85f, hint, hint_col, PE_ALIGN_RIGHT);
++        }
++
++        s_last_bg_hash = bg_hash;
++        s_bg_valid = 1;
 +    }
 +
-+    /* Pass 4: Exits (visited -> world map -> unvisited -> secret) and Save Phones. */
++    /* Fast copy cached base layer into the working surface (no zero-clear needed). */
++    if (!s_surface.pixels || s_surface.w != map_w || s_surface.h != map_h + 1) {
++        if (!pe_ui_surface_begin(&s_surface, map_w, map_h)) {
++            rmap_hide();
++            return 0;
++        }
++    }
++    memcpy(s_surface.pixels, s_bg_surface.pixels, (size_t)map_w * (size_t)(map_h + 1) * 4u);
++
++    /* Pass 4: Dynamic exits (visited -> world map -> unvisited -> secret). */
 +    const float icon_sz = clampf_rm((float)map_w * 0.025f, 5.2f, 10.5f);
 +    for (int layer = 0; layer < 4; ++layer) {
 +        for (int i = 0; i < s_door_count; ++i) {
@@ -3069,17 +3165,6 @@ index 0000000..0ad258b
 +            const float dpy = origin_py + (dmy - center_my) * px_per_unit;
 +            rmap_draw_door_marker(&s_surface, d, dpx, dpy, icon_sz, pulse,
 +                                  content_x0, content_y0, content_x1, content_y1, base_alpha);
-+        }
-+    }
-+
-+    if (s_show_phones) {
-+        for (int i = 0; i < s_phone_count; ++i) {
-+            const float pmx = (float)s_phones[i].x * rx + (float)s_phones[i].z * rz;
-+            const float pmy = (float)s_phones[i].x * dx + (float)s_phones[i].z * dz;
-+            const float ppx = origin_px + (pmx - center_mx) * px_per_unit;
-+            const float ppy = origin_py + (pmy - center_my) * px_per_unit;
-+            rmap_draw_phone_marker(&s_surface, ppx, ppy, icon_sz,
-+                                   content_x0, content_y0, content_x1, content_y1, base_alpha);
 +        }
 +    }
 +
@@ -3132,7 +3217,7 @@ index 0000000..0ad258b
 +        }
 +    }
 +
-+    /* Pass 5: Aya live marker & facing chevron (always on top). */
++    /* Pass 5: Aya live marker & facing chevron (always on top of icons & map). */
 +    const float aya_px = origin_px + (aya_mx - center_mx) * px_per_unit;
 +    const float aya_py = origin_py + (aya_my - center_my) * px_per_unit;
 +    const float aya_rad = (float)(aya->rot_y & 0xFFF) * (RMAP_TWO_PI / 4096.0f);
@@ -3144,34 +3229,16 @@ index 0000000..0ad258b
 +    rmap_draw_aya(&s_surface, aya_px, aya_py, arrow_dx, arrow_dy, arrow_sz,
 +                  content_x0, content_y0, content_x1, content_y1, base_alpha);
 +
-+    /* Pass 6: Compass indicator (when rotated) & crisp TTF header text. */
-+    if (s_rotate) {
-+        const float comp_r = clampf_rm((float)map_w * 0.032f, 7.0f, 11.0f);
-+        rmap_draw_compass(&s_surface,
-+                          (float)content_x1 - comp_r - 8.0f,
-+                          (float)content_y0 + comp_r + 8.0f,
-+                          comp_r, rx, rz, dx, dz,
-+                          content_x0, content_y0, content_x1, content_y1, base_alpha);
-+    }
-+
-+    if (pe_ui_font_ready()) {
-+        char title[96];
-+        const char *area = rmap_area_label(map);
-+        const float em = clampf_rm((float)header_h * 0.56f, 11.5f, 17.5f);
-+        const float base_y = 2.0f + (float)header_h * 0.72f;
-+        const PeColor title_col = {0.90f, 0.96f, 1.0f, 0.96f * base_alpha};
-+        const PeColor hint_col = {0.58f, 0.76f, 0.88f, 0.85f * base_alpha};
-+
-+        if (area) snprintf(title, sizeof title, "M%03d %s", map, area);
-+        else snprintf(title, sizeof title, "M%03d", map);
-+        pe_ui_draw_text(&s_surface, 9.0f, base_y, em, title, title_col, PE_ALIGN_LEFT);
-+
-+        const char *hint = (s_mode == RMAP_MODE_LARGE) ? "R3/M" : "R3";
-+        pe_ui_draw_text(&s_surface, (float)map_w - 9.0f, base_y, em * 0.85f, hint, hint_col, PE_ALIGN_RIGHT);
-+
-+        /* Bottom-left room collection counter badge (only in rooms with tracked pickups). */
-+        const int pickup_locked = pickup_mech_locked + pickup_req_locked;
-+        if (s_show_pickups && (pickup_avail_total > 0 || pickup_locked > 0)) {
++    /* Pass 6: Cached bottom-left room collection counter badge (only re-rasterized on change). */
++    const int pickup_locked = pickup_mech_locked + pickup_req_locked;
++    if (pe_ui_font_ready() && s_show_pickups && (pickup_avail_total > 0 || pickup_locked > 0)) {
++        uint64_t badge_hash = 14695981039346656037ULL;
++        badge_hash = rmap_hash_u64(badge_hash, (uint64_t)(uint32_t)header_h | ((uint64_t)(uint32_t)s_opacity << 16) |
++                                               ((uint64_t)(uint32_t)s_mode << 24));
++        badge_hash = rmap_hash_u64(badge_hash, (uint64_t)(uint32_t)pickup_remaining |
++                                               ((uint64_t)(uint32_t)pickup_mech_locked << 16) |
++                                               ((uint64_t)(uint32_t)pickup_req_locked << 32));
++        if (!s_badge_valid || badge_hash != s_last_badge_hash || !s_badge_surface.pixels) {
 +            char badge[64];
 +            PeColor pill_border;
 +            PeColor pill_txt;
@@ -3200,19 +3267,31 @@ index 0000000..0ad258b
 +                pill_border = (PeColor){0.36f, 0.88f, 0.56f, 0.72f * base_alpha};
 +                pill_txt = (PeColor){0.46f, 0.96f, 0.64f, 0.96f * base_alpha};
 +            }
++            const float em = clampf_rm((float)header_h * 0.56f, 11.5f, 17.5f);
 +            const float badge_em = clampf_rm(em * 0.86f, 10.5f, 15.5f);
 +            const float tw = pe_ui_text_width(badge, badge_em);
 +            const float pad_x = 7.0f;
-+            const float pill_w = tw + pad_x * 2.0f;
-+            const float pill_h = badge_em + 7.0f;
-+            const float bx = (float)content_x0 + 5.0f;
-+            const float by = (float)content_y1 - pill_h - 5.0f;
-+            const PeColor pill_bg = {0.045f, 0.072f, 0.110f, 0.88f * base_alpha};
-+            pe_ui_fill_round_rect(&s_surface, bx, by, pill_w, pill_h, 5.0f, pill_border);
-+            pe_ui_fill_round_rect(&s_surface, bx + 1.0f, by + 1.0f, pill_w - 2.0f, pill_h - 2.0f,
-+                                  4.0f, pill_bg);
-+            pe_ui_draw_text(&s_surface, bx + pad_x, by + pill_h * 0.75f, badge_em, badge,
-+                            pill_txt, PE_ALIGN_LEFT);
++            const int bw = (int)ceilf(tw + pad_x * 2.0f) + 2;
++            const int bh = (int)ceilf(badge_em + 7.0f) + 2;
++            if (pe_ui_surface_begin(&s_badge_surface, bw, bh)) {
++                const float pill_w = tw + pad_x * 2.0f;
++                const float pill_h = badge_em + 7.0f;
++                const PeColor pill_bg = {0.045f, 0.072f, 0.110f, 0.88f * base_alpha};
++                pe_ui_fill_round_rect(&s_badge_surface, 1.0f, 1.0f, pill_w, pill_h, 5.0f, pill_border);
++                pe_ui_fill_round_rect(&s_badge_surface, 2.0f, 2.0f, pill_w - 2.0f, pill_h - 2.0f,
++                                      4.0f, pill_bg);
++                pe_ui_draw_text(&s_badge_surface, 1.0f + pad_x, 1.0f + pill_h * 0.75f, badge_em, badge,
++                                pill_txt, PE_ALIGN_LEFT);
++                s_badge_w = bw;
++                s_badge_h = bh;
++                s_last_badge_hash = badge_hash;
++                s_badge_valid = 1;
++            }
++        }
++        if (s_badge_valid) {
++            const int bx = content_x0 + 4;
++            const int by = content_y1 - s_badge_h - 4;
++            rmap_blit_premul(&s_surface, &s_badge_surface, bx, by);
 +        }
 +    }
 +
@@ -3233,6 +3312,8 @@ index 0000000..0ad258b
 +    s_cached_assets = NULL;
 +    s_door_count = 0;
 +    s_phone_count = 0;
++    s_bg_valid = 0;
++    s_badge_valid = 0;
 +    rmap_hide();
 +    return 0;
 +}
@@ -3254,6 +3335,8 @@ index 0000000..0ad258b
 +    s_cycle_pending = 0;
 +    rmap_hide();
 +    pe_ui_surface_free(&s_surface);
++    pe_ui_surface_free(&s_bg_surface);
++    pe_ui_surface_free(&s_badge_surface);
 +    s_last_room = -1;
 +    s_cam_initialized = 0;
 +    s_cached_room = -1;
@@ -3261,6 +3344,8 @@ index 0000000..0ad258b
 +    s_door_count = 0;
 +    s_phone_count = 0;
 +    s_visited_record_done = 0;
++    s_bg_valid = 0;
++    s_badge_valid = 0;
 +}
 +
 +void pe_room_map_register(const char *mod_id) {
