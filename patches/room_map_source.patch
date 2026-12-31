@@ -51,7 +51,7 @@ index 1dd2fff..9ae800f 100644
  /* For debug rows and logs. */
  typedef struct PePresentStats {
 diff --git a/mods/host/pe_preview_gpu.c b/mods/host/pe_preview_gpu.c
-index 1bf1642..c6ad4aa 100644
+index 1bf1642..0e49357 100644
 --- a/mods/host/pe_preview_gpu.c
 +++ b/mods/host/pe_preview_gpu.c
 @@ -24,14 +24,18 @@
@@ -77,7 +77,7 @@ index 1bf1642..c6ad4aa 100644
      int active;
  } PeGpuPreviewSlot;
  
-@@ -41,125 +45,101 @@ static PsyzOverlayInitCB_SDL3GPU s_prev_init;
+@@ -41,125 +45,95 @@ static PsyzOverlayInitCB_SDL3GPU s_prev_init;
  static PsyzOverlayDestroyCB s_prev_destroy;
  
  static void release_slot(PeGpuPreviewSlot *sl) {
@@ -246,12 +246,6 @@ index 1bf1642..c6ad4aa 100644
      return 1;
  }
  
-+int pe_preview_gpu_active(void) {
-+    /* Overlay renders cleanly over the finished swapchain frame with true alpha,
-+     * so frame interpolation no longer needs to be paused. */
-+    return 0;
-+}
-+
  static void gpu_hide(int slot) {
 +    int i, any = 0;
      if (slot >= 0 && slot < PE_PRESENT_SLOTS) {
@@ -264,15 +258,6 @@ index 1bf1642..c6ad4aa 100644
  }
  
  static const PePreviewBackend s_gpu_backend = {
-@@ -176,6 +156,8 @@ void pe_preview_gpu_install(void) {
- 
- #else
- 
-+int pe_preview_gpu_active(void) { return 0; }
-+
- void pe_preview_gpu_install(void) {
-     /* PsyZ preview GPU hooks not present in this build; CPU fallback remains active. */
- }
 diff --git a/mods/host/ui/pe_ui.h b/mods/host/ui/pe_ui.h
 index 537b988..0607f16 100644
 --- a/mods/host/ui/pe_ui.h
@@ -294,10 +279,10 @@ index 537b988..0607f16 100644
   * HUD and below modal UI. It takes no input, and stays until hidden or replaced; one that doesn't fit the
   * window isn't drawn. 1 when it's up; 0 when unavailable, and then no caption is shown. */
 diff --git a/mods/host/ui/pe_ui_gpu.c b/mods/host/ui/pe_ui_gpu.c
-index 55343f1..4eed162 100644
+index 55343f1..6b20e63 100644
 --- a/mods/host/ui/pe_ui_gpu.c
 +++ b/mods/host/ui/pe_ui_gpu.c
-@@ -36,11 +36,16 @@ static SDL_GPUBuffer *s_vertices;
+@@ -36,11 +36,18 @@ static SDL_GPUBuffer *s_vertices;
  static int s_tex_w, s_tex_h, s_win_w, s_win_h, s_visible;
  static SDL_GPUTexture *s_hud_texture;
  static SDL_GPUBuffer *s_hud_vertices;
@@ -312,19 +297,22 @@ index 55343f1..4eed162 100644
 +static int s_preview_tw, s_preview_th, s_preview_visible;
 +static int s_preview_x, s_preview_y, s_preview_w, s_preview_h;
 +static int s_preview_disp_w, s_preview_disp_h, s_preview_wide;
++static SDL_GPUTransferBuffer *s_transfer;
++static Uint32 s_transfer_cap;
  static PsyzOverlayInitCB_SDL3GPU s_prev_init;
  static PsyzOverlayRenderCB_SDL3GPU s_prev_render;
  static PsyzOverlayDestroyCB s_prev_destroy;
-@@ -53,6 +58,8 @@ static void pe_release(void) {
+@@ -53,6 +60,9 @@ static void pe_release(void) {
          if (s_hud_vertices) SDL_ReleaseGPUBuffer(s_device, s_hud_vertices);
          if (s_caption_texture) SDL_ReleaseGPUTexture(s_device, s_caption_texture);
          if (s_caption_vertices) SDL_ReleaseGPUBuffer(s_device, s_caption_vertices);
 +        if (s_preview_texture) SDL_ReleaseGPUTexture(s_device, s_preview_texture);
 +        if (s_preview_vertices) SDL_ReleaseGPUBuffer(s_device, s_preview_vertices);
++        if (s_transfer) SDL_ReleaseGPUTransferBuffer(s_device, s_transfer);
          if (s_sampler) SDL_ReleaseGPUSampler(s_device, s_sampler);
          if (s_pipeline) SDL_ReleaseGPUGraphicsPipeline(s_device, s_pipeline);
      }
-@@ -64,9 +71,14 @@ static void pe_release(void) {
+@@ -64,9 +74,16 @@ static void pe_release(void) {
      s_hud_texture = NULL;
      s_hud_vertices = NULL;
      s_hud_visible = 0;
@@ -336,10 +324,80 @@ index 55343f1..4eed162 100644
 +    s_preview_vertices = NULL;
 +    s_preview_tw = s_preview_th = 0;
 +    s_preview_visible = 0;
++    s_transfer = NULL;
++    s_transfer_cap = 0;
  }
  
  static SDL_GPUShader *pe_shader(SDL_GPUShaderStage stage, const unsigned char *spv, size_t spv_size,
-@@ -303,6 +315,15 @@ void pe_ui_gpu_hide_caption(void) { s_caption_visible = 0; }
+@@ -187,8 +204,7 @@ int pe_ui_gpu_window_size(int *w, int *h) {
+ static int pe_upload(const uint8_t *rgba, int w, int h, SDL_GPUTexture *texture,
+                      SDL_GPUBuffer *vertices, const Vertex *verts, Uint32 vtx_bytes) {
+     const Uint32 tex_bytes = (Uint32)((size_t)w * (size_t)h * 4u);
+-    SDL_GPUTransferBufferCreateInfo ti;
+-    SDL_GPUTransferBuffer *transfer;
++    const Uint32 total_bytes = tex_bytes + vtx_bytes;
+     SDL_GPUCommandBuffer *cmd;
+     SDL_GPUCopyPass *copy;
+     SDL_GPUTextureTransferInfo tsrc;
+@@ -197,24 +213,29 @@ static int pe_upload(const uint8_t *rgba, int w, int h, SDL_GPUTexture *texture,
+     SDL_GPUBufferRegion vdst;
+     uint8_t *mapped;
+ 
+-    SDL_zero(ti);
+-    ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+-    ti.size = tex_bytes + vtx_bytes;
+-    if (!(transfer = SDL_CreateGPUTransferBuffer(s_device, &ti))) return 0;
+-    if (!(mapped = (uint8_t *)SDL_MapGPUTransferBuffer(s_device, transfer, false))) {
+-        SDL_ReleaseGPUTransferBuffer(s_device, transfer);
++    if (!s_transfer || total_bytes > s_transfer_cap) {
++        SDL_GPUTransferBufferCreateInfo ti;
++        SDL_zero(ti);
++        ti.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
++        ti.size = total_bytes;
++        SDL_GPUTransferBuffer *nb = SDL_CreateGPUTransferBuffer(s_device, &ti);
++        if (!nb) return 0;
++        if (s_transfer) SDL_ReleaseGPUTransferBuffer(s_device, s_transfer);
++        s_transfer = nb;
++        s_transfer_cap = total_bytes;
++    }
++    if (!(mapped = (uint8_t *)SDL_MapGPUTransferBuffer(s_device, s_transfer, true))) {
+         return 0;
+     }
+     memcpy(mapped, rgba, tex_bytes);
+     memcpy(mapped + tex_bytes, verts, vtx_bytes);
+-    SDL_UnmapGPUTransferBuffer(s_device, transfer);
++    SDL_UnmapGPUTransferBuffer(s_device, s_transfer);
+     if (!(cmd = SDL_AcquireGPUCommandBuffer(s_device))) {
+-        SDL_ReleaseGPUTransferBuffer(s_device, transfer);
+         return 0;
+     }
+     copy = SDL_BeginGPUCopyPass(cmd);
+     SDL_zero(tsrc);
+-    tsrc.transfer_buffer = transfer;
++    tsrc.transfer_buffer = s_transfer;
+     tsrc.pixels_per_row = (Uint32)w;
+     tsrc.rows_per_layer = (Uint32)h;
+     SDL_zero(tdst);
+@@ -224,16 +245,14 @@ static int pe_upload(const uint8_t *rgba, int w, int h, SDL_GPUTexture *texture,
+     tdst.d = 1;
+     SDL_UploadToGPUTexture(copy, &tsrc, &tdst, true);
+     SDL_zero(vsrc);
+-    vsrc.transfer_buffer = transfer;
++    vsrc.transfer_buffer = s_transfer;
+     vsrc.offset = tex_bytes;
+     SDL_zero(vdst);
+     vdst.buffer = vertices;
+     vdst.size = vtx_bytes;
+     SDL_UploadToGPUBuffer(copy, &vsrc, &vdst, true);
+     SDL_EndGPUCopyPass(copy);
+-    const bool submitted = SDL_SubmitGPUCommandBuffer(cmd);
+-    SDL_ReleaseGPUTransferBuffer(s_device, transfer);
+-    return submitted;
++    return SDL_SubmitGPUCommandBuffer(cmd);
+ }
+ 
+ static SDL_GPUTexture *pe_texture(int w, int h) {
+@@ -303,6 +322,15 @@ void pe_ui_gpu_hide_caption(void) { s_caption_visible = 0; }
  int pe_ui_gpu_show_hud(const uint8_t *rgba, int w, int h, float aspect) {
      if (!pe_layer_picture(rgba, w, h, &s_hud_texture, &s_hud_vertices, &s_hud_w, &s_hud_h)) return 0;
      s_hud_aspect = aspect;
@@ -355,7 +413,7 @@ index 55343f1..4eed162 100644
      s_hud_visible = 1;
      return 1;
  }
-@@ -310,6 +331,26 @@ int pe_ui_gpu_show_hud(const uint8_t *rgba, int w, int h, float aspect) {
+@@ -310,6 +338,26 @@ int pe_ui_gpu_show_hud(const uint8_t *rgba, int w, int h, float aspect) {
  void pe_ui_gpu_hide_hud(void) { s_hud_visible = 0; }
  int pe_ui_gpu_hud_visible(void) { return s_hud_visible; }
  
@@ -382,7 +440,7 @@ index 55343f1..4eed162 100644
  static void pe_draw_layer(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass,
                            SDL_Rect rect, SDL_GPUTexture *texture, SDL_GPUBuffer *vertices, int count) {
      static const float kIdentity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-@@ -334,17 +375,49 @@ static void pe_draw_layer(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass,
+@@ -334,17 +382,49 @@ static void pe_draw_layer(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass,
  
  static void pe_render(SDL_GPUCommandBuffer *cmd, SDL_GPURenderPass *pass) {
      int w, h;
@@ -1038,10 +1096,10 @@ index 2309f37..06a9a65 100644
  
 diff --git a/mods/pe_qol/pe_room_map.c b/mods/pe_qol/pe_room_map.c
 new file mode 100644
-index 0000000..fb5e030
+index 0000000..0ad258b
 --- /dev/null
 +++ b/mods/pe_qol/pe_room_map.c
-@@ -0,0 +1,2145 @@
+@@ -0,0 +1,2206 @@
 +/* Full-room Walkmesh top-down minimap for all non-Chinatown/Chrysler rooms.
 + *
 + * Step 1: High-DPI Walkmesh terrain fill (flat & sloped modes, subtle region shading,
@@ -1232,6 +1290,24 @@ index 0000000..fb5e030
 +static float s_smooth_cam_rad;
 +static int s_cam_initialized;
 +static int s_frame_counter;
++static uint64_t s_last_render_hash;
++static int s_render_valid;
++
++/* Per-frame projected Walkmesh cache (avoids 3x redundant vertex transforms). */
++typedef struct RMapProjTri {
++    float mx[3];
++    float my[3];
++    u16 orig_idx;
++    u8 region;
++    u16 nb[3];
++} RMapProjTri;
++static RMapProjTri s_proj_tris[RMAP_MAX_TRIS];
++
++static inline uint64_t rmap_hash_u64(uint64_t h, uint64_t v) {
++    h ^= v;
++    h *= 1099511628211ULL;
++    return h;
++}
 +
 +static float clampf_rm(float v, float lo, float hi) {
 +    return v < lo ? lo : (v > hi ? hi : v);
@@ -2505,6 +2581,7 @@ index 0000000..fb5e030
 +}
 +
 +static void rmap_hide(void) {
++    s_render_valid = 0;
 +    if (!s_shown) return;
 +    pe_ui_gpu_hide_hud();
 +    s_shown = 0;
@@ -2708,7 +2785,69 @@ index 0000000..fb5e030
 +    const int sloped = (g_CollisionPlaneTable != NULL);
 +    const unsigned tri_count = db->triangleCount;
 +
-+    /* Pass 1: find walkable bounds in rotated minimap space. */
++    /* Look up this room's verified pickup catalog slice. */
++    int pickup_start = 0, pickup_count = 0;
++    if (s_show_pickups) {
++        rmap_find_room_pickups(map, &pickup_start, &pickup_count);
++    }
++
++    const float aya_wx = (float)Pe1Fixed_Integer(&aya->pos_x);
++    const float aya_wz = (float)Pe1Fixed_Integer(&aya->pos_z);
++    const float aya_mx = aya_wx * rx + aya_wz * rz;
++    const float aya_my = aya_wx * dx + aya_wz * dz;
++
++    /* Compute steady-state visual hash & pulse presence to avoid redundant 60fps CPU raster + GPU upload. */
++    int has_pulse = 0;
++    uint64_t rhash = 14695981039346656037ULL;
++    rhash = rmap_hash_u64(rhash, (uint64_t)(uint32_t)map);
++    rhash = rmap_hash_u64(rhash, (uint64_t)(uint32_t)map_w | ((uint64_t)(uint32_t)wide << 16) |
++                                 ((uint64_t)(uint32_t)s_mode << 20) | ((uint64_t)(uint32_t)s_opacity << 24) |
++                                 ((uint64_t)(uint32_t)s_rotate << 32) | ((uint64_t)(uint32_t)s_highlight_unvisited << 33) |
++                                 ((uint64_t)(uint32_t)s_show_phones << 34) | ((uint64_t)(uint32_t)s_show_pickups << 35) |
++                                 ((uint64_t)(uint32_t)s_show_collected << 36));
++    rhash = rmap_hash_u64(rhash, (uint64_t)(uint32_t)win_w | ((uint64_t)(uint32_t)win_h << 32));
++    rhash = rmap_hash_u64(rhash, (uint64_t)(int64_t)(aspect * 10000.0f));
++    rhash = rmap_hash_u64(rhash, (uint64_t)(int64_t)Pe1Fixed_Integer(&aya->pos_x));
++    rhash = rmap_hash_u64(rhash, (uint64_t)(int64_t)Pe1Fixed_Integer(&aya->pos_z));
++    rhash = rmap_hash_u64(rhash, (uint64_t)(uint32_t)(aya->rot_y & 0xFFF));
++    rhash = rmap_hash_u64(rhash, (uint64_t)(int64_t)(cam_rad * 10000.0f));
++    rhash = rmap_hash_u64(rhash, (uint64_t)(uint32_t)s_door_count | ((uint64_t)(uint32_t)s_phone_count << 16));
++    for (int i = 0; i < s_door_count; ++i) {
++        const int unv = rmap_door_is_unvisited(&s_doors[i]);
++        if (unv && s_highlight_unvisited) has_pulse = 1;
++        rhash = rmap_hash_u64(rhash, (uint64_t)(unv ? 1u : 0u));
++    }
++    if (s_show_pickups && pickup_count > 0) {
++        for (int i = 0; i < pickup_count; ++i) {
++            const RMapPickupDef *p = &kRMapPickups[pickup_start + i];
++            const int avail = rmap_pickup_is_available(p);
++            const int taken = rmap_pickup_is_taken(p);
++            if (avail && !taken && p->kind != RMAP_PICKUP_CHEST) has_pulse = 1;
++            int px_w = 0, pz_w = 0;
++            if (avail && (!taken || s_show_collected)) rmap_pickup_world_xz(p, &px_w, &pz_w);
++            rhash = rmap_hash_u64(rhash, (uint64_t)(avail ? 1u : 0u) | ((uint64_t)(taken ? 2u : 0u)) |
++                                         ((uint64_t)(uint16_t)px_w << 8) | ((uint64_t)(uint16_t)pz_w << 24));
++        }
++        const int mech_count = (int)(sizeof kRMapMechanisms / sizeof kRMapMechanisms[0]);
++        for (int i = 0; i < mech_count; ++i) {
++            const RMapMechanismDef *m = &kRMapMechanisms[i];
++            if ((int)m->map != map || !m->draw_marker) continue;
++            const int pend = rmap_mechanism_is_pending(m, pickup_start, pickup_count);
++            if (pend) has_pulse = 1;
++            rhash = rmap_hash_u64(rhash, (uint64_t)(pend ? 1u : 0u));
++        }
++    }
++
++    if (s_shown && pe_ui_gpu_hud_visible() && s_render_valid && rhash == s_last_render_hash) {
++        /* When nothing changed, skip redraw completely if static, or throttle pulse to ~20Hz. */
++        if (!has_pulse || (s_frame_counter % 3) != 0) {
++            return 0;
++        }
++    }
++    s_last_render_hash = rhash;
++    s_render_valid = 1;
++
++    /* Pass 1: project walkable triangles once & find bounds in rotated minimap space. */
 +    float min_mx = 1e30f, max_mx = -1e30f;
 +    float min_my = 1e30f, max_my = -1e30f;
 +    int walkable_tris = 0;
@@ -2717,12 +2856,19 @@ index 0000000..fb5e030
 +        u8 kind = 0, region = 0;
 +        const CollisionTriangleLinks *links = rmap_get_tri(db, sloped, (u16)i, &kind, &region);
 +        if (kind & 0x80) continue;
-+        ++walkable_tris;
++        RMapProjTri *pt = &s_proj_tris[walkable_tris++];
++        pt->orig_idx = (u16)i;
++        pt->region = region;
++        pt->nb[0] = links->neighbours[0];
++        pt->nb[1] = links->neighbours[1];
++        pt->nb[2] = links->neighbours[2];
 +        for (int k = 0; k < 3; ++k) {
 +            float wx, wz;
 +            rmap_get_vertex(db, sloped, links->vertices[k], &wx, &wz);
 +            const float mx = wx * rx + wz * rz;
 +            const float my = wx * dx + wz * dz;
++            pt->mx[k] = mx;
++            pt->my[k] = my;
 +            if (mx < min_mx) min_mx = mx;
 +            if (mx > max_mx) max_mx = mx;
 +            if (my < min_my) min_my = my;
@@ -2733,12 +2879,6 @@ index 0000000..fb5e030
 +    if (walkable_tris == 0 || min_mx >= max_mx || min_my >= max_my) {
 +        rmap_hide();
 +        return 0;
-+    }
-+
-+    /* Look up this room's verified pickup catalog slice. */
-+    int pickup_start = 0, pickup_count = 0;
-+    if (s_show_pickups) {
-+        rmap_find_room_pickups(map, &pickup_start, &pickup_count);
 +    }
 +
 +    /* Gently include nearby edge doors/phones/pickups (within 18% of Walkmesh span) so border
@@ -2805,11 +2945,6 @@ index 0000000..fb5e030
 +        }
 +    }
 +
-+    const float aya_wx = (float)Pe1Fixed_Integer(&aya->pos_x);
-+    const float aya_wz = (float)Pe1Fixed_Integer(&aya->pos_z);
-+    const float aya_mx = aya_wx * rx + aya_wz * rz;
-+    const float aya_my = aya_wx * dx + aya_wz * dz;
-+
 +    if (!pe_ui_surface_begin(&s_surface, map_w, map_h)) {
 +        rmap_hide();
 +        return 0;
@@ -2868,47 +3003,26 @@ index 0000000..fb5e030
 +    const float origin_px = (float)content_x0 + content_w * 0.5f;
 +    const float origin_py = (float)content_y0 + content_h * 0.5f;
 +
-+    /* Pass 2: Fill walkable triangles (region-shaded). */
-+    for (unsigned i = 0; i < tri_count; ++i) {
-+        u8 kind = 0, region = 0;
-+        const CollisionTriangleLinks *links = rmap_get_tri(db, sloped, (u16)i, &kind, &region);
-+        if (kind & 0x80) continue;
-+
-+        float tx[3], ty[3];
++    /* Pass 2: Convert cached rotated triangles to screen pixels & fill walkable terrain. */
++    for (int i = 0; i < walkable_tris; ++i) {
++        RMapProjTri *pt = &s_proj_tris[i];
 +        for (int k = 0; k < 3; ++k) {
-+            float wx, wz;
-+            rmap_get_vertex(db, sloped, links->vertices[k], &wx, &wz);
-+            const float mx = wx * rx + wz * rz;
-+            const float my = wx * dx + wz * dz;
-+            tx[k] = origin_px + (mx - center_mx) * px_per_unit;
-+            ty[k] = origin_py + (my - center_my) * px_per_unit;
++            pt->mx[k] = origin_px + (pt->mx[k] - center_mx) * px_per_unit;
++            pt->my[k] = origin_py + (pt->my[k] - center_my) * px_per_unit;
 +        }
 +        float cr, cg, cb;
-+        rmap_region_color(region, &cr, &cg, &cb);
-+        rmap_fill_tri(&s_surface, tx[0], ty[0], tx[1], ty[1], tx[2], ty[2],
++        rmap_region_color(pt->region, &cr, &cg, &cb);
++        rmap_fill_tri(&s_surface, pt->mx[0], pt->my[0], pt->mx[1], pt->my[1], pt->mx[2], pt->my[2],
 +                      content_x0, content_y0, content_x1, content_y1,
 +                      cr, cg, cb, 0.90f * base_alpha);
 +    }
 +
 +    /* Pass 3: Subtle internal elevation lines & crisp outer wall contours. */
 +    const float wall_half_w = (s_mode == RMAP_MODE_LARGE) ? 1.35f : 1.05f;
-+    for (unsigned i = 0; i < tri_count; ++i) {
-+        u8 kind = 0, region = 0;
-+        const CollisionTriangleLinks *links = rmap_get_tri(db, sloped, (u16)i, &kind, &region);
-+        if (kind & 0x80) continue;
-+
-+        float tx[3], ty[3];
-+        for (int k = 0; k < 3; ++k) {
-+            float wx, wz;
-+            rmap_get_vertex(db, sloped, links->vertices[k], &wx, &wz);
-+            const float mx = wx * rx + wz * rz;
-+            const float my = wx * dx + wz * dz;
-+            tx[k] = origin_px + (mx - center_mx) * px_per_unit;
-+            ty[k] = origin_py + (my - center_my) * px_per_unit;
-+        }
-+
++    for (int i = 0; i < walkable_tris; ++i) {
++        const RMapProjTri *pt = &s_proj_tris[i];
 +        for (int edge = 0; edge < 3; ++edge) {
-+            const u16 nb = links->neighbours[edge];
++            const u16 nb = pt->nb[edge];
 +            const int v_a = (edge + 2) % 3;
 +            const int v_b = edge;
 +            int is_wall = 0;
@@ -2921,17 +3035,17 @@ index 0000000..fb5e030
 +                (void)rmap_get_tri(db, sloped, nb, &nb_kind, &nb_region);
 +                if (nb_kind & 0x80) {
 +                    is_wall = 1;
-+                } else if (nb_region != region && i < nb) {
++                } else if (nb_region != pt->region && pt->orig_idx < nb) {
 +                    is_step = 1;
 +                }
 +            }
 +
 +            if (is_wall) {
-+                rmap_draw_line(&s_surface, tx[v_a], ty[v_a], tx[v_b], ty[v_b], wall_half_w,
++                rmap_draw_line(&s_surface, pt->mx[v_a], pt->my[v_a], pt->mx[v_b], pt->my[v_b], wall_half_w,
 +                               content_x0, content_y0, content_x1, content_y1,
 +                               0.62f, 0.90f, 1.0f, 0.96f * base_alpha);
 +            } else if (is_step) {
-+                rmap_draw_line(&s_surface, tx[v_a], ty[v_a], tx[v_b], ty[v_b], 0.70f,
++                rmap_draw_line(&s_surface, pt->mx[v_a], pt->my[v_a], pt->mx[v_b], pt->my[v_b], 0.70f,
 +                               content_x0, content_y0, content_x1, content_y1,
 +                               0.42f, 0.66f, 0.80f, 0.52f * base_alpha);
 +            }
@@ -3130,6 +3244,11 @@ index 0000000..fb5e030
 +    return rmap_on_scene_end(ctx, user);
 +}
 +
++static int rmap_on_new_game(void *ctx, void *user) {
++    memset(s_visited_rooms, 0, sizeof s_visited_rooms);
++    return rmap_on_save_reset(ctx, user);
++}
++
 +void pe_room_map_shutdown(void) {
 +    s_active = 0;
 +    s_cycle_pending = 0;
@@ -3177,7 +3296,7 @@ index 0000000..fb5e030
 +    pe_hook_add(PE_HOOK_FRAME_DRAWN, rmap_on_frame_drawn, NULL, PE_PRIORITY_NORMAL, mod_id);
 +    pe_hook_add(PE_HOOK_SCENE_END, rmap_on_scene_end, NULL, PE_PRIORITY_NORMAL, mod_id);
 +    pe_hook_add(PE_HOOK_SAVE_READ, rmap_on_save_reset, NULL, PE_PRIORITY_NORMAL, mod_id);
-+    pe_hook_add(PE_HOOK_NEW_GAME, rmap_on_save_reset, NULL, PE_PRIORITY_NORMAL, mod_id);
++    pe_hook_add(PE_HOOK_NEW_GAME, rmap_on_new_game, NULL, PE_PRIORITY_NORMAL, mod_id);
 +
 +    s_active = 1;
 +    if (!s_filter_installed) {
@@ -3984,21 +4103,20 @@ index fad1f6e..0bd6d69 100644
  }
  
 diff --git a/src/main/draw/frame.c b/src/main/draw/frame.c
-index 8e8ce0e..1cce5f4 100644
+index 8e8ce0e..73a4a36 100644
 --- a/src/main/draw/frame.c
 +++ b/src/main/draw/frame.c
-@@ -22,6 +22,10 @@ DISPENV g_RenderDispEnvArray[2];
+@@ -22,6 +22,9 @@ DISPENV g_RenderDispEnvArray[2];
  DRAWENV g_RenderDrawEnvArray[2];
  
  short Seq_GetElapsed(void);
 +#ifdef PE_MODS
 +int pe_present_active(void);
-+int pe_preview_gpu_active(void);
 +#endif
  
  static inline DISPENV *DispAddress(int index) {
      return &g_RenderDispEnvArray[index];
-@@ -60,8 +64,12 @@ void Draw_RenderFrame(void) {
+@@ -60,8 +63,12 @@ void Draw_RenderFrame(void) {
              SetDispMask(1);
          }
      } else {
@@ -4007,7 +4125,7 @@ index 8e8ce0e..1cce5f4 100644
 +        Psyz_GpuPrepareInterpolatedPresent(
 +            (Draw_CheckDrawStatus() == 0
 +#ifdef PE_MODS
-+             && !pe_present_active() && !pe_preview_gpu_active()
++             && !pe_present_active()
 +#endif
 +            ) ? g_RenderDrawEnvArray[1 - g_ActiveDrawSlot].clip.y : -1);
          VSync(2);
