@@ -1,20 +1,25 @@
 # -*- coding: utf-8 -*-
-"""Generate idiomatic zh-Hans translations for all 57 pe_calls (pe1) and validate 100% against .pelang 1,387 glyphs."""
+"""Generate idiomatic zh-Hans translations for all 57 pe_calls (pe1) and validate 100% against .pelang glyphs."""
 from __future__ import annotations
+import argparse
+import os
+import struct
+import zipfile
 from pathlib import Path
 
-SRC_DIR = Path(r"D:\ParasiteEve\userdata\pe_calls\pe1")
-OUT_DIR = Path(r"D:\ParasiteEve\userdata\pe_calls\lang\zh-Hans\pe1")
-import struct, zipfile
-PELANG_PATH = Path(r"D:\ParasiteEve\lang\Parasite-Eve-Chinese-Simplified.pelang")
 
-def _load_pelang_glyphs() -> set[str]:
-    with zipfile.ZipFile(PELANG_PATH, "r") as z:
+def _default_game_dir() -> Path:
+    env = os.environ.get("PE_GAME_DIR")
+    if env:
+        return Path(env)
+    return Path(__file__).resolve().parents[2]
+
+
+def _load_pelang_glyphs(pelang_path: Path) -> set[str]:
+    with zipfile.ZipFile(pelang_path, "r") as z:
         tb = z.read("text.bin")
     cjk_off, glyphs = struct.unpack_from("<II", tb, 64)
     return {chr(struct.unpack_from("<I", tb, cjk_off + i * 76)[0]) for i in range(glyphs)}
-
-ALLOWED_GLYPHS = _load_pelang_glyphs()
 ALLOWED_ASCII = set(" !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~")
 
 
@@ -38,9 +43,9 @@ def fingerprint(lines: list[tuple[int, str]]) -> int:
     return h
 
 
-def load_english_fps() -> dict[str, str]:
+def load_english_fps(src_dir: Path) -> dict[str, str]:
     fps: dict[str, str] = {}
-    for p in sorted(SRC_DIR.glob("*.txt")):
+    for p in sorted(src_dir.glob("*.txt")):
         cur_name = None
         cur_lines: list[tuple[int, str]] = []
         for raw in p.read_text(encoding="utf-8").splitlines():
@@ -73,7 +78,7 @@ def load_english_fps() -> dict[str, str]:
 
 
 # All translations crafted idiomatically (意译), matching 施珂昱 classic PE1 names,
-# and 100% verified against the .pelang 1,387-glyph bitmap font!
+# and validated dynamically against the installed .pelang bitmap font!
 FILES: dict[str, list] = {
     "pack.txt": [
         ("pool", "crossover", {
@@ -566,19 +571,32 @@ FILES: dict[str, list] = {
 }
 
 
-def check_glyphs(text: str, check_strict: bool) -> list[str]:
+def check_glyphs(text: str, check_strict: bool, allowed_glyphs: set[str]) -> list[str]:
     if not check_strict:
         return []
-    return [ch for ch in text if ch not in ALLOWED_ASCII and ch not in ALLOWED_GLYPHS]
+    return [ch for ch in text if ch not in ALLOWED_ASCII and ch not in allowed_glyphs]
 
 
 def main():
-    fps = load_english_fps()
-    print(f"Loaded {len(fps)} English call fingerprints.")
+    parser = argparse.ArgumentParser(description="Generate zh-Hans pe_calls translations and validate against .pelang glyphs.")
+    parser.add_argument("--game-dir", type=Path, default=_default_game_dir(), help="Parasite Eve PC directory (default: $PE_GAME_DIR or repo/game root)")
+    parser.add_argument("--src", type=Path, default=None, help="Override English pe_calls/pe1 directory")
+    parser.add_argument("--out", type=Path, default=None, help="Override output zh-Hans/pe1 directory")
+    parser.add_argument("--pelang", type=Path, default=None, help="Override .pelang font path")
+    args = parser.parse_args()
+
+    game_dir = args.game_dir
+    src_dir = args.src or (game_dir / "userdata" / "pe_calls" / "pe1")
+    out_dir = args.out or (game_dir / "userdata" / "pe_calls" / "lang" / "zh-Hans" / "pe1")
+    pelang_path = args.pelang or (game_dir / "lang" / "Parasite-Eve-Chinese-Simplified.pelang")
+
+    allowed_glyphs = _load_pelang_glyphs(pelang_path)
+    fps = load_english_fps(src_dir)
+    print(f"Loaded {len(fps)} English call fingerprints and {len(allowed_glyphs)} .pelang glyphs.")
 
     missing_map: dict[str, list[str]] = {}
     all_call_keys = set()
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
 
     for fname, items in FILES.items():
         lines_out = [
@@ -592,7 +610,7 @@ def main():
                 _, name, kv = entry
                 lines_out.append(f"[{kind} {name}]")
                 for k, v in kv.items():
-                    bad = check_glyphs(v, kind == "caller")
+                    bad = check_glyphs(v, kind == "caller", allowed_glyphs)
                     if bad:
                         missing_map.setdefault(f"{fname}:[{kind} {name}] {k}", []).extend(bad)
                     lines_out.append(f"{k} = {v}")
@@ -606,17 +624,17 @@ def main():
                 lines_out.append(f"[{name}]")
                 lines_out.append(f"english = {fp}")
                 for k, v in kv.items():
-                    bad = check_glyphs(v, True)
+                    bad = check_glyphs(v, True, allowed_glyphs)
                     if bad:
                         missing_map.setdefault(f"{fname}:[{name}] {k}", []).extend(bad)
                     lines_out.append(f"{k} = {v}")
                 for spk, txt in dlg:
-                    bad = check_glyphs(txt, True)
+                    bad = check_glyphs(txt, True, allowed_glyphs)
                     if bad:
                         missing_map.setdefault(f"{fname}:[{name}] {spk}", []).extend(bad)
                     lines_out.append(f"{spk}: {txt}")
                 lines_out.append("")
-        (OUT_DIR / fname).write_text("\n".join(lines_out), encoding="utf-8")
+        (out_dir / fname).write_text("\n".join(lines_out), encoding="utf-8")
 
     missing_calls = set(fps.keys()) - all_call_keys
     if missing_calls:
@@ -630,7 +648,7 @@ def main():
         for loc, chars in missing_map.items():
             print(f"  {loc}: {''.join(chars)}")
     else:
-        print("GLYPH CHECK PASSED: 100% of characters exist in .pelang 1,387-glyph font!")
+        print(f"GLYPH CHECK PASSED: 100% of characters exist in .pelang {len(allowed_glyphs):,}-glyph font!")
 
 
 if __name__ == "__main__":
