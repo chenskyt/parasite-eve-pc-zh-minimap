@@ -1038,10 +1038,10 @@ index 2309f37..06a9a65 100644
  
 diff --git a/mods/pe_qol/pe_room_map.c b/mods/pe_qol/pe_room_map.c
 new file mode 100644
-index 0000000..1513406
+index 0000000..fb5e030
 --- /dev/null
 +++ b/mods/pe_qol/pe_room_map.c
-@@ -0,0 +1,2124 @@
+@@ -0,0 +1,2145 @@
 +/* Full-room Walkmesh top-down minimap for all non-Chinatown/Chrysler rooms.
 + *
 + * Step 1: High-DPI Walkmesh terrain fill (flat & sloped modes, subtle region shading,
@@ -1077,6 +1077,7 @@ index 0000000..1513406
 +#include "pe_save.h"
 +#include "pe_save_emission.h"
 +#include "ui/pe_ui.h"
++#include "../../src/main/boot/pe_menu_zh.h"
 +#include "pe1/collision_database.h"
 +#include "pe1/display_env.h"
 +#include "pe1/draw_buffers.h"
@@ -2433,28 +2434,48 @@ index 0000000..1513406
 +    rmap_fill_circle(s, bx + r * 0.06f, by - r * 0.14f, hw * 1.15f, cx0, cy0, cx1, cy1, 0.98f, 1.0f, 0.98f, 0.98f * alpha);
 +}
 +
-+/* Room area label (short Chinese label matching the localized game names). */
++/* Room area label (English base key; translated via lang/menu_zh.tsv when present). */
 +static const char *rmap_area_label(int map) {
-+    if (map >= 1 && map <= 25) return "歌剧院";
-+    if ((map >= 26 && map <= 34) || map == 334 || map == 348) return "歌剧院下水道";
++    if (map >= 1 && map <= 25) return pe_menu_zh_tr("Carnegie Hall");
++    if ((map >= 26 && map <= 34) || map == 334 || map == 348) return pe_menu_zh_tr("Carnegie Sewers");
 +    if ((map >= 41 && map <= 56) || (map >= 98 && map <= 124) ||
 +        (map >= 336 && map <= 338) || map == 356 || map == 357 ||
-+        map == 369 || map == 370 || map == 376) return "第17警署";
-+    if ((map >= 57 && map <= 89) || map == 358 || map == 374 || map == 375) return "中心公园";
-+    if (map >= 90 && map <= 97) return "苏荷区";
++        map == 369 || map == 370 || map == 376) return pe_menu_zh_tr("N.Y.P.D. #17");
++    if ((map >= 57 && map <= 89) || map == 358 || map == 374 || map == 375) return pe_menu_zh_tr("Central Park");
++    if (map >= 90 && map <= 97) return pe_menu_zh_tr("Soho");
 +    if ((map >= 125 && map <= 160) || (map >= 319 && map <= 332) ||
-+        map == 339 || map == 380 || map == 381) return "圣弗朗西斯医院";
-+    if (map >= 161 && map <= 165) return "唐人街";
-+    if (map >= 182 && map <= 190) return "地铁";
++        map == 339 || map == 380 || map == 381) return pe_menu_zh_tr("St. Francis Hospital");
++    if (map >= 161 && map <= 165) return pe_menu_zh_tr("Chinatown");
++    if (map >= 182 && map <= 190) return pe_menu_zh_tr("Subway");
 +    if ((map >= 191 && map <= 259) || (map >= 340 && map <= 346) ||
-+        map == 364 || map == 371 || map == 379) return "自然博物馆";
-+    if ((map >= 260 && map <= 270) || map == 333) return "4号码头仓库";
-+    if (map == 271) return "航空母舰";
-+    if (map == 272 || map == 273) return "自由女神像";
-+    if ((map >= 274 && map <= 287) || map == 349 || map == 350) return "巡洋舰";
++        map == 364 || map == 371 || map == 379) return pe_menu_zh_tr("Museum");
++    if ((map >= 260 && map <= 270) || map == 333) return pe_menu_zh_tr("Warehouse");
++    if (map == 271) return pe_menu_zh_tr("Aircraft Carrier");
++    if (map == 272 || map == 273) return pe_menu_zh_tr("Liberty Island");
++    if ((map >= 274 && map <= 287) || map == 349 || map == 350) return pe_menu_zh_tr("Cruiser");
 +    if (map == 359 || map == 367 || map == 368 || map == 372 ||
-+        map == 373 || map == 377 || map == 378) return "歌剧院";
++        map == 373 || map == 377 || map == 378) return pe_menu_zh_tr("Carnegie Hall");
 +    return NULL;
++}
++
++/* Format a translated badge template replacing only %d placeholders safely. */
++static void rmap_fmt_badge(char *out, size_t out_sz, const char *en_fmt,
++                           int arg_count, int a0, int a1) {
++    const char *fmt = pe_menu_zh_tr(en_fmt);
++    if (!fmt) fmt = en_fmt;
++    const int args[2] = { a0, a1 };
++    int ai = 0;
++    size_t pos = 0;
++    for (const char *p = fmt; *p && pos + 1 < out_sz; ) {
++        if (p[0] == '%' && p[1] == 'd' && ai < arg_count) {
++            int n = snprintf(out + pos, out_sz - pos, "%d", args[ai++]);
++            if (n > 0) pos += (size_t)n < out_sz - pos ? (size_t)n : out_sz - pos - 1;
++            p += 2;
++        } else {
++            out[pos++] = *p++;
++        }
++    }
++    out[pos] = '\0';
 +}
 +
 +/* Read the live 3D camera's horizontal Right-axis angle from g_ViewMatrixSlot.value.
@@ -3043,25 +3064,25 @@ index 0000000..1513406
 +            if (pickup_remaining > 0) {
 +                if (pickup_locked > 0) {
 +                    if (pickup_mech_locked > 0) {
-+                        snprintf(badge, sizeof badge, "未拾取: %d (+%d机关)", pickup_remaining, pickup_locked);
++                        rmap_fmt_badge(badge, sizeof badge, "Left: %d (+%d trig)", 2, pickup_remaining, pickup_locked);
 +                    } else {
-+                        snprintf(badge, sizeof badge, "未拾取: %d (+%d待解锁)", pickup_remaining, pickup_locked);
++                        rmap_fmt_badge(badge, sizeof badge, "Left: %d (+%d locked)", 2, pickup_remaining, pickup_locked);
 +                    }
 +                } else {
-+                    snprintf(badge, sizeof badge, "未拾取: %d", pickup_remaining);
++                    rmap_fmt_badge(badge, sizeof badge, "Left: %d", 1, pickup_remaining, 0);
 +                }
 +                pill_border = (PeColor){0.98f, 0.76f, 0.24f, 0.72f * base_alpha};
 +                pill_txt = (PeColor){1.0f, 0.86f, 0.34f, 0.98f * base_alpha};
 +            } else if (pickup_locked > 0) {
 +                if (pickup_mech_locked > 0) {
-+                    snprintf(badge, sizeof badge, "待触发: %d", pickup_locked);
++                    rmap_fmt_badge(badge, sizeof badge, "Trigger: %d", 1, pickup_locked, 0);
 +                } else {
-+                    snprintf(badge, sizeof badge, "待解锁: %d", pickup_locked);
++                    rmap_fmt_badge(badge, sizeof badge, "Locked: %d", 1, pickup_locked, 0);
 +                }
 +                pill_border = (PeColor){0.76f, 0.54f, 1.0f, 0.78f * base_alpha};
 +                pill_txt = (PeColor){0.90f, 0.78f, 1.0f, 0.98f * base_alpha};
 +            } else {
-+                snprintf(badge, sizeof badge, "已全清");
++                rmap_fmt_badge(badge, sizeof badge, "All clear", 0, 0, 0);
 +                pill_border = (PeColor){0.36f, 0.88f, 0.56f, 0.72f * base_alpha};
 +                pill_txt = (PeColor){0.46f, 0.96f, 0.64f, 0.96f * base_alpha};
 +            }
