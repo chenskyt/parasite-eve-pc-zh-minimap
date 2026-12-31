@@ -1,5 +1,5 @@
-# 《寄生前夜》PC 版 — 全房间小地图与简中增强 Mod
-# Parasite Eve PC — Full-Room Minimap & QoL Mod (EN / ZH)
+# 《寄生前夜》PC 版 — 全房间小地图与 QoL 增强 Mod（支持中文 / 英文）
+# Parasite Eve PC — Full-Room Minimap & QoL Mod (English / 中文)
 
 [![Upstream](https://img.shields.io/badge/Upstream-parasite--eve--pc%20v0.18.1-blue)](https://github.com/khasinski/parasite-eve-pc)
 [![Release](https://img.shields.io/github/v/release/chenskyt/parasite-eve-pc-zh-minimap?label=Download)](https://github.com/chenskyt/parasite-eve-pc-zh-minimap/releases/latest)
