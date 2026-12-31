@@ -2,15 +2,20 @@
 """Inject idiomatic zh-Hans mod/ui/<fnv1a> entries into Parasite-Eve-Chinese-Simplified.pelang
 and verify 100% glyph compatibility + exact pe_lang_pack_parse() binary validity."""
 from __future__ import annotations
+import argparse
+import os
 import re
 import shutil
 import struct
-import sys
 import zipfile
 from pathlib import Path
 
-PELANG_PATH = Path(r"D:\ParasiteEve\lang\Parasite-Eve-Chinese-Simplified.pelang")
-BACKUP_PATH = Path(r"D:\ParasiteEve\rom\Parasite-Eve-Chinese-Simplified.pelang.orig.bak")
+
+def _default_game_dir() -> Path:
+    env = os.environ.get("PE_GAME_DIR")
+    if env:
+        return Path(env)
+    return Path(__file__).resolve().parents[2]
 
 # Exact kPeTextUnicode[241] ASCII subset from mods/pe_lang/pe_lang_text_data.h
 PE_TEXT_UNICODE = [
@@ -55,7 +60,7 @@ MAP_TEXT_ZH: dict[str, tuple[list[str], bytes]] = {
     "dlg/MAP/014": (["那也是充满熟悉回忆的6天……"], b"\xFB\x07\xC8"),
 }
 
-# Idiomatic Chinese translations for native in-game Mod UI screens (100% verified within 1,387 .pelang glyphs)
+# Idiomatic Chinese translations for native in-game Mod UI screens (missing glyphs synthesized in 11x11 + shadow)
 MOD_UI_ZH: dict[str, str] = {
     # --- Main Menu extra rows & titles ---
     "Mod Catalog": "改装效果库",
@@ -1047,8 +1052,17 @@ def remap_cjk_indices(raw: bytes, idx_map: dict[int, int]) -> bytes:
 
 
 def main() -> int:
-    dry_run = "--apply" not in sys.argv
-    src_path = BACKUP_PATH if BACKUP_PATH.exists() else PELANG_PATH
+    parser = argparse.ArgumentParser(description="Inject zh-Hans mod/ui and dlg/MAP entries into Parasite-Eve-Chinese-Simplified.pelang.")
+    parser.add_argument("--apply", action="store_true", help="Write changes to the target .pelang file (otherwise dry-run)")
+    parser.add_argument("--game-dir", type=Path, default=_default_game_dir(), help="Parasite Eve PC directory (default: $PE_GAME_DIR or repo/game root)")
+    parser.add_argument("--pelang", type=Path, default=None, help="Override target .pelang path")
+    parser.add_argument("--backup", type=Path, default=None, help="Override original .pelang backup path")
+    args = parser.parse_args()
+
+    dry_run = not args.apply
+    pelang_path = args.pelang or (args.game_dir / "lang" / "Parasite-Eve-Chinese-Simplified.pelang")
+    backup_path = args.backup or (args.game_dir / "rom" / "Parasite-Eve-Chinese-Simplified.pelang.orig.bak")
+    src_path = backup_path if backup_path.exists() else pelang_path
     with zipfile.ZipFile(src_path, "r") as z:
         tb = z.read("text.bin")
         pictures = z.read("pictures.bin")
@@ -1201,17 +1215,18 @@ def main() -> int:
         print("Dry run complete. Run with --apply to write .pelang.")
         return 0
 
-    if not BACKUP_PATH.exists():
-        shutil.copy2(PELANG_PATH, BACKUP_PATH)
-        print(f"Backed up original .pelang to {BACKUP_PATH}")
+    if not backup_path.exists():
+        backup_path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(pelang_path, backup_path)
+        print(f"Backed up original .pelang to {backup_path}")
 
-    tmp = PELANG_PATH.with_suffix(".pelang.tmp")
+    tmp = pelang_path.with_suffix(".pelang.tmp")
     with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as z:
         z.writestr("text.bin", new_tb)
         z.writestr("pictures.bin", pictures)
         z.writestr("readme.txt", readme)
-    tmp.replace(PELANG_PATH)
-    print(f"Successfully updated {PELANG_PATH} ({PELANG_PATH.stat().st_size} bytes) with {len(MOD_UI_ZH)} mod/ui + {len(MAP_TEXT_ZH) + 1} dlg/MAP Chinese entries and {new_glyphs} glyphs (+{len(added_recs)} synthesized)!")
+    tmp.replace(pelang_path)
+    print(f"Successfully updated {pelang_path} ({pelang_path.stat().st_size} bytes) with {len(MOD_UI_ZH)} mod/ui + {len(MAP_TEXT_ZH) + 1} dlg/MAP Chinese entries and {new_glyphs} glyphs (+{len(added_recs)} synthesized)!")
     return 0
 
 
