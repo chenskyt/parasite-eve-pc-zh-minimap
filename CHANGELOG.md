@@ -1,5 +1,21 @@
 # Changelog / 更新日志
 
+## 2027-01-02 (`v0.19-zh1`, based on `parasite-eve-pc` v0.19 / `8cfa7d6`)
+
+### 中文
+- **升级上游至 `parasite-eve-pc v0.19-beta`**（包含高清三角菜单、游戏内安装/更新 Mod、后台暂停开关、随机化器共存、长文本自动换行/`...`、满包底板修复、exFAT/FAT 存档修复、战斗中禁止即时存档）。
+- **新增 30 条 `0.19` 菜单中文词条**（`高清三角菜单`、`安装与更新`、`后台暂停` 等），`lang/menu_zh.tsv` 共 **1,224 条**。
+- **保留我们的无闪烁真透明 3D 预览层**（适配 `0.19` 的 `gpu_repeat()` 接口，消除 2K + 60Hz 插值补帧下的图鉴/换装闪烁与实心底框）。
+- **同步合入全部小地图与 QoL 更新**：EN/ZH 双语单包支持、静态底图与角标缓存（满帧 60fps 脉冲）、持久 `SDL_GPUTransferBuffer` 复用、开新档清空已访问房间位图、纯英文动态前缀防泄漏、工具脚本去硬编码路径。
+
+### English
+- **Rebased onto upstream `parasite-eve-pc v0.19-beta`** (HD Triangle menu, in-game mod installer/updater, Pause in background toggle, Randomizer coexistence, wrapped/ellipsized menu text, full-bag icon plate fix, exFAT/FAT save fix, and battle quick-save guard).
+- **Added 30 Chinese menu entries** for new `0.19` UI options (`lang/menu_zh.tsv`: **1,224 entries**).
+- **Kept the flicker-free transparent 3D preview overlay** (wired to `0.19`'s `gpu_repeat()` hook to eliminate Bestiary/Wardrobe flicker under 2K + 60Hz interpolation).
+- **Includes all minimap & QoL updates**: pure English & Chinese release packages, cached static base layer and corner badge with full 60fps pulse rings, persistent `SDL_GPUTransferBuffer` reuse, New Game visited-room reset, pure-EN dynamic-prefix fix, and path-independent CLI tooling.
+
+---
+
 ## 2026-12-31 (based on `parasite-eve-pc` v0.18.1 / `adea150`)
 
 ### 中文
