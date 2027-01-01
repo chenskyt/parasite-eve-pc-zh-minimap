@@ -1,8 +1,8 @@
 diff --git a/mods/host/pe_main_menu.c b/mods/host/pe_main_menu.c
-index c758a51..8273d81 100644
+index aac6a63..3766928 100644
 --- a/mods/host/pe_main_menu.c
 +++ b/mods/host/pe_main_menu.c
-@@ -351,7 +351,7 @@ void pe_screen_text_fit(unsigned char *text, size_t size, int max_width) {
+@@ -383,7 +383,7 @@ void pe_screen_text_fit(unsigned char *text, size_t size, int max_width) {
  void pe_screen_print_fit(const char *ascii) {
      u8 buf[PE_GAMETEXT_MAX];
      const int max_width = g_DrawTextPosX - 4;
@@ -11,7 +11,7 @@ index c758a51..8273d81 100644
      if (max_width > 0) pe_screen_text_fit(buf, sizeof buf, max_width);
      Draw_PrintRawText(buf);
  }
-@@ -359,7 +359,7 @@ void pe_screen_print_fit(const char *ascii) {
+@@ -391,7 +391,7 @@ void pe_screen_print_fit(const char *ascii) {
  void pe_screen_print_right(const char *ascii, int width) {
      u8 buf[PE_GAMETEXT_MAX];
      const int x = g_TextCursorX, y = g_TextCursorY;
@@ -21,10 +21,10 @@ index c758a51..8273d81 100644
      Draw_PrintRawText(buf);
      g_TextCursorX = x;
 diff --git a/mods/host/pe_present.c b/mods/host/pe_present.c
-index 058059f..3a3f9ab 100644
+index 829e594..d580c99 100644
 --- a/mods/host/pe_present.c
 +++ b/mods/host/pe_present.c
-@@ -106,6 +106,13 @@ void pe_present_hide(int slot) {
+@@ -108,6 +108,13 @@ void pe_present_hide(int slot) {
      if (slot >= 0 && slot < PE_PRESENT_SLOTS) pe_slot_free(&s_slot[slot]);
  }
  
@@ -39,10 +39,10 @@ index 058059f..3a3f9ab 100644
      if (out) *out = s_stats;
  }
 diff --git a/mods/host/pe_present.h b/mods/host/pe_present.h
-index 1dd2fff..9ae800f 100644
+index 1b4986f..d464bfc 100644
 --- a/mods/host/pe_present.h
 +++ b/mods/host/pe_present.h
-@@ -31,6 +31,7 @@ typedef enum PePresentMode { PE_PRESENT_BOX, PE_PRESENT_STRIPS } PePresentMode;
+@@ -38,6 +38,7 @@ typedef enum PePresentMode { PE_PRESENT_BOX, PE_PRESENT_STRIPS } PePresentMode;
   * the BOX background. 0 on success. */
  int pe_present_show(int slot, int x, int y, const PeImage *image, PePresentMode mode, uint32_t box_rgb);
  void pe_present_hide(int slot);
@@ -51,16 +51,33 @@ index 1dd2fff..9ae800f 100644
  /* For debug rows and logs. */
  typedef struct PePresentStats {
 diff --git a/mods/host/pe_preview_gpu.c b/mods/host/pe_preview_gpu.c
-index 1bf1642..0e49357 100644
+index 4b24efc..6ce1b55 100644
 --- a/mods/host/pe_preview_gpu.c
 +++ b/mods/host/pe_preview_gpu.c
-@@ -24,14 +24,18 @@
+@@ -1,15 +1,9 @@
+ /* Optional SDL3 GPU high-resolution preview backend for pe_model_stage.c.
+  *
+- * When built against a PsyZ revision that provides PSYZ_HAS_PREVIEW_GPU_HOOKS
+- * (Psyz_BlitToScaledVram_SDL3GPU / Psyz_PreviewRender_SDL3GPU / Psyz_GetGameViewport_SDL3GPU),
+- * this backend uploads high-resolution RGBA8 preview targets to a reusable SDL_GPUTexture
+- * and blits them directly into PsyZ's active scaled VRAM draw buffer so PS1 menu cursors,
+- * help text, and Yes/No confirmation dialogs naturally layer on top at full Picture Detail
+- * sharpness.
+- *
+- * When built against an older PsyZ without PSYZ_HAS_PREVIEW_GPU_HOOKS (or on non-GPU
+- * targets), pe_preview_gpu_install() is a clean no-op and pe_model_stage.c automatically
+- * uses the 1x CPU presenter fallback. */
++ * Uses the dedicated premultiplied-alpha swapchain overlay layer (pe_ui_gpu_show_preview)
++ * instead of blitting into g_ActiveDrawSlot's scaled VRAM band, eliminating double-buffer
++ * and 60Hz frame-interpolation flicker in the Bestiary and Wardrobe while keeping box mode
++ * cleanly transparent over the game's own panel. */
+ #include <stdint.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -25,14 +19,15 @@
  #endif
  
  #if defined(PSYZ_HAS_PREVIEW_GPU_HOOKS) && (!defined(PE_PS5) || defined(PE_PS5_GPU_NATIVE))
-+#include <psyz/video.h>
-+#include "pe_hooks.h"
-+#include "pe_mod_host.h"
 +#include "ui/pe_ui.h"
  #include "pe1/draw_buffers.h"
  #include "pe1/display_env.h"
@@ -77,7 +94,7 @@ index 1bf1642..0e49357 100644
      int active;
  } PeGpuPreviewSlot;
  
-@@ -41,125 +45,95 @@ static PsyzOverlayInitCB_SDL3GPU s_prev_init;
+@@ -42,139 +37,106 @@ static PsyzOverlayInitCB_SDL3GPU s_prev_init;
  static PsyzOverlayDestroyCB s_prev_destroy;
  
  static void release_slot(PeGpuPreviewSlot *sl) {
@@ -143,6 +160,19 @@ index 1bf1642..0e49357 100644
 -        sl->xfer_cap = bytes;
 -    }
 -    return 1;
+-}
+-
+-/* Into the buffer the game is about to draw this frame, under its menus. */
+-static int blit_slot(const PeGpuPreviewSlot *sl, int x, int y, int w, int h, int linear_filter) {
+-    const int vram_y = g_RenderDrawEnvArray[g_ActiveDrawSlot].clip.y + y;   /* its band: 0 or 224 */
+-    const int frame_w = g_RenderDrawEnvArray[g_ActiveDrawSlot].clip.w, wide = Psyz_VideoGetWidescreen();
+-    const int left = pe_present_column(x, frame_w, wide), right = pe_present_column(x + w, frame_w, wide);
+-    if (wide && x <= 0 && x + w >= frame_w) {   /* the full view: its edges go on to the sides of the screen */
+-        if (!Psyz_BlitToScaledVram_SDL3GPU(sl->tex, 0, 0, 1, sl->tex_h, 0, vram_y, left, h, false) ||
+-            !Psyz_BlitToScaledVram_SDL3GPU(sl->tex, sl->tex_w - 1, 0, 1, sl->tex_h, right, vram_y, frame_w - right, h, false))
+-            return 0;
+-    }
+-    return Psyz_BlitToScaledVram_SDL3GPU(sl->tex, 0, 0, sl->tex_w, sl->tex_h, left, vram_y, right - left, h, linear_filter != 0);
 +    return s_device != NULL && !Psyz_GpuFailed() && pe_ui_gpu_ready();
  }
  
@@ -156,7 +186,6 @@ index 1bf1642..0e49357 100644
 -    SDL_GPUCopyPass *copy;
 -    SDL_GPUTextureTransferInfo src_info;
 -    SDL_GPUTextureRegion dst_reg;
--    int vram_y;
 -
 -    if (!gpu_available() || slot < 0 || slot >= PE_PRESENT_SLOTS || !rgba) return 0;
 +    const int is_fullscreen = (w >= 300);
@@ -230,12 +259,10 @@ index 1bf1642..0e49357 100644
 -    SDL_EndGPUCopyPass(copy);
 -    if (!SDL_SubmitGPUCommandBuffer(cmd)) return 0;
 -
--    /* Target the active draw environment's VRAM band (0 or 224). */
--    vram_y = g_RenderDrawEnvArray[g_ActiveDrawSlot].clip.y + y;
--    if (!Psyz_BlitToScaledVram_SDL3GPU(sl->tex, 0, 0, tw, th, x, vram_y, w, h, linear_filter != 0)) {
+-    if (!blit_slot(sl, x, y, w, h, linear_filter)) return 0;
 +    if (!pe_ui_gpu_show_preview(sl->pm_rgba, tw, th, x, y, w, h, disp_w, disp_h, wide)) {
-         return 0;
-     }
++        return 0;
++    }
 +    sl->tw = tw;
 +    sl->th = th;
 +    sl->x = x;
@@ -244,6 +271,19 @@ index 1bf1642..0e49357 100644
 +    sl->h = h;
      sl->active = 1;
      return 1;
+ }
+ 
+ static int gpu_repeat(int slot, int x, int y, int w, int h, int linear_filter) {
++    (void)x;
++    (void)y;
++    (void)w;
++    (void)h;
++    (void)linear_filter;
++    /* Swapchain overlay stays visible every frame without re-blitting VRAM. */
+     if (!gpu_available() || slot < 0 || slot >= PE_PRESENT_SLOTS) return 0;
+-    if (!s_slots[slot].active || !s_slots[slot].tex) return 0;   /* hidden, or the device was lost */
+-    return blit_slot(&s_slots[slot], x, y, w, h, linear_filter);
++    return s_slots[slot].active != 0;
  }
  
  static void gpu_hide(int slot) {
@@ -259,10 +299,10 @@ index 1bf1642..0e49357 100644
  
  static const PePreviewBackend s_gpu_backend = {
 diff --git a/mods/host/ui/pe_ui.h b/mods/host/ui/pe_ui.h
-index 537b988..0607f16 100644
+index 70a5cd6..0ac0573 100644
 --- a/mods/host/ui/pe_ui.h
 +++ b/mods/host/ui/pe_ui.h
-@@ -40,8 +40,15 @@ int pe_ui_gpu_show(const PeSurface *s, int x, int y, float dim);
+@@ -43,8 +43,15 @@ int pe_ui_gpu_show(const PeSurface *s, int x, int y, float dim);
  void pe_ui_gpu_hide(void);
  /* A top-right game HUD image, composited below modal UI. Returns 0 when unavailable. */
  int pe_ui_gpu_show_hud(const uint8_t *rgba, int w, int h, float aspect);
@@ -497,10 +537,10 @@ index 55343f1..6b20e63 100644
              const SDL_GPUViewport full = {0, 0, (float)w, (float)h, 0, 1};
              const SDL_Rect scissor = {0, 0, w, h};
 diff --git a/mods/pe_collection/pe_bestiary_menu.c b/mods/pe_collection/pe_bestiary_menu.c
-index 7d6927e..00ecb73 100644
+index 611082a..606d379 100644
 --- a/mods/pe_collection/pe_bestiary_menu.c
 +++ b/mods/pe_collection/pe_bestiary_menu.c
-@@ -403,7 +403,7 @@ static void pe_close(void) {
+@@ -396,7 +396,7 @@ static void pe_close(void) {
  }
  
  static void pe_say(const char *text) {
@@ -509,7 +549,7 @@ index 7d6927e..00ecb73 100644
      s_said_tick = s_tick;
  }
  
-@@ -548,7 +548,7 @@ static void pe_open(MenuWidgetNode *main_list) {
+@@ -541,7 +541,7 @@ static void pe_open(MenuWidgetNode *main_list) {
      pe_screen_inside(s_screen.list, &ix, &iy, &iw, &ih);
      s_info = pe_screen_panel(&s_screen, x, iy + ih + 3 * PE_GAP, width, PE_INFO_ROWS, pe_draw_info);
      pe_screen_inside(s_frame, &bx, &by, &bw, &bh);
