@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index b48d06b..4dabeea 100644
+index b2d49cc..39c8586 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -228,7 +228,7 @@ if(ANDROID)
@@ -190,7 +190,7 @@ index dd2ab90..1c1ed7b 100644
          if (n == max && *text && force) break;
      }
 diff --git a/mods/host/ui/pe_ui_raster.c b/mods/host/ui/pe_ui_raster.c
-index ed392a4..c632df8 100644
+index b027d67..62609c8 100644
 --- a/mods/host/ui/pe_ui_raster.c
 +++ b/mods/host/ui/pe_ui_raster.c
 @@ -11,6 +11,7 @@
@@ -649,7 +649,7 @@ index 0000000..fc0010f
 +
 +#endif
 diff --git a/src/main/boot/settings_overlay.h b/src/main/boot/settings_overlay.h
-index d87f225..0026798 100644
+index 685fbe3..86f543e 100644
 --- a/src/main/boot/settings_overlay.h
 +++ b/src/main/boot/settings_overlay.h
 @@ -16,6 +16,7 @@
@@ -660,7 +660,7 @@ index d87f225..0026798 100644
  
  /* Pre-compiled and signed shaders from SDL3 GPU renderer (SPIR-V, MSL, DXIL) */
  #include "../../../third_party/psyz/external/SDL/src/render/gpu/shaders/tri_texture.vert.spv.h"
-@@ -639,6 +640,8 @@ static void DrawChevron(OverlaySurface *s, float cx, float cy, float size,
+@@ -643,6 +644,8 @@ static void DrawChevron(OverlaySurface *s, float cx, float cy, float size,
  
  static stbtt_fontinfo s_font;
  static int s_fontState;
@@ -669,7 +669,7 @@ index d87f225..0026798 100644
  
  static int OverlayFontReady(void) {
      int offset;
-@@ -650,41 +653,69 @@ static int OverlayFontReady(void) {
+@@ -654,41 +657,69 @@ static int OverlayFontReady(void) {
          s_fontState = -1;
          return 0;
      }
@@ -754,7 +754,7 @@ index d87f225..0026798 100644
                                      &x1, &y1);
          if (x1 - x0 > 0 && y1 - y0 > 0 && x1 - x0 <= GLYPH_MAX &&
              y1 - y0 <= GLYPH_MAX) {
-@@ -692,8 +723,8 @@ static void DrawText(OverlaySurface *s, float x, float baseline, float em,
+@@ -696,8 +727,8 @@ static void DrawText(OverlaySurface *s, float x, float baseline, float em,
              int ox = (int)floorf(x + 0.5f) + x0;
              int oy = (int)floorf(baseline + 0.5f) + y0;
  
@@ -765,7 +765,7 @@ index d87f225..0026798 100644
              for (gy = 0; gy < gh; gy++) {
                  for (gx = 0; gx < gw; gx++) {
                      uint8_t coverage = glyph[gy * gw + gx];
-@@ -708,6 +739,11 @@ static void DrawText(OverlaySurface *s, float x, float baseline, float em,
+@@ -712,6 +743,11 @@ static void DrawText(OverlaySurface *s, float x, float baseline, float em,
      }
  }
  
@@ -777,7 +777,7 @@ index d87f225..0026798 100644
  /* ---- geometry helpers ---- */
  
  static int OverlayDesignHeight(int rowCount) {
-@@ -932,53 +968,86 @@ static void LookArrow(OverlaySurface *s, float x, float y, float size, int dir,
+@@ -936,53 +972,86 @@ static void LookArrow(OverlaySurface *s, float x, float y, float size, int dir,
  
  /* Letter-spaced text (`track` pixels between letters). */
  static float SpacedWidth(const char *text, float em, float track) {
