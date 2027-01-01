@@ -4,7 +4,7 @@
 
 本仓库尚未选定统一的开源协议。在选定正式协议之前，本仓库中原创的脚本、词典、翻译与补丁代码保留作者默认版权。
 
-- **上游项目**：`patches/` 中的源码补丁与 Releases 中的 Win64 成品包基于 [khasinski/parasite-eve-pc](https://github.com/khasinski/parasite-eve-pc)（`v0.18.1`）构建。上游同样尚未选定开源协议，发布二进制成品包不代表授予新的源代码许可；如上游作者提出异议，相关二进制附件将随时撤下。
+- **上游项目**：`patches/` 中的源码补丁与 Releases 中的 Win64 成品包基于 [khasinski/parasite-eve-pc](https://github.com/khasinski/parasite-eve-pc)（`v0.19`）构建。上游同样尚未选定开源协议，发布二进制成品包不代表授予新的源代码许可；如上游作者提出异议，相关二进制附件将随时撤下。
 - **不包含的内容**：本仓库及发行包不包含任何零售版游戏数据、光盘镜像（ROM/ISO/CHD）、个人存档、官方原版程序或第三方基础 `.pelang` 语言包。
 - **第三方致谢**：基础剧情汉化及社区 `.pelang` 语言包归属施珂昱 (2000)、wiiiii (2011) 及 GameBanana #752330 对应作者。
 - **版权归属**：*Parasite Eve*（《寄生前夜》）及相关商标与版权归 Square Enix 所有。
@@ -15,7 +15,7 @@
 
 No open-source license has been selected for this repository. Until a license is chosen, original scripts, dictionaries, translations, and patch contributions authored in this repository remain under the default copyright of their authors.
 
-- **Upstream**: Source patches under `patches/` and prebuilt Win64 release binaries are based on [khasinski/parasite-eve-pc](https://github.com/khasinski/parasite-eve-pc) (`v0.18.1`), which likewise has not selected an open-source license. Publishing a binary package does not grant a new blanket source license; release binaries will be removed promptly if upstream objects.
+- **Upstream**: Source patches under `patches/` and prebuilt Win64 release binaries are based on [khasinski/parasite-eve-pc](https://github.com/khasinski/parasite-eve-pc) (`v0.19`), which likewise has not selected an open-source license. Publishing a binary package does not grant a new blanket source license; release binaries will be removed promptly if upstream objects.
 - **Exclusions**: This repository and its release packages exclude retail game data, disc images (ROM/ISO/CHD), personal saves, and third-party base `.pelang` language packs.
 - **Third-Party Credits**: Base story translation and community `.pelang` pack belong to 施珂昱 (2000), wiiiii (2011), and the GameBanana #752330 contributors.
 - **Trademarks**: *Parasite Eve* and related trademarks/copyrights belong to Square Enix.
