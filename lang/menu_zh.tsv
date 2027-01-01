@@ -1232,3 +1232,35 @@ Left: %d	未拾取: %d
 Trigger: %d	待触发: %d
 Locked: %d	待解锁: %d
 All clear	已全清
+
+# 0.19 新增设置与模组界面 (HD menu / Install & update / Pause in background)
+Pause in background	后台暂停
+Pause the game and its sound while you use another window. Off keeps it running; keys and buttons still reach the game only while its window is selected.	切换到其他窗口时暂停游戏与声音。关闭后游戏继续运行，但按键与手柄仍仅在游戏窗口聚焦时生效。
+HD menu	高清三角菜单
+The Triangle menu's letters and icons in high resolution.	以高分辨率显示三角菜单的文字与图标。
+Letters and icons	文字与图标
+Smooth	平滑放大
+Redrawn	重绘文字
+Smooth rounds the game's own. Redrawn also writes the text anew. Needs internal resolution 2x or more.	“平滑放大”圆滑原版图素，“重绘文字”还会重新绘制文字。需内部分辨率 2x 或以上。
+Install & update	安装与更新
+Install, update or remove mods. Restart PE to apply changes.	安装、更新或卸载模组。重启游戏后生效。
+Installed	已安装
+Version or checksum for this source.	当前模组来源已安装的版本或校验值。
+Available	可用版本
+Version or checksum from the last check.	上次检查到的最新版本或校验值。
+Current download or update check state.	当前下载或检查更新的状态。
+Source	来源地址
+Selected mod URL.	当前选中的模组网址。
+Paste mod URL	粘贴模组网址
+Paste a GitHub repository or a direct HTTPS link to a ZIP or .pemod. Mods with native code are refused.	粘贴 GitHub 仓库或 ZIP / .pemod 直链。出于安全考虑会拒绝含原生代码的模组。
+Check for updates	检查更新
+Check the selected source for a new version.	检查当前选中来源是否有新版本。
+Install / Update	安装 / 更新
+Downloads the selected release and compares it with its checksum. Restart PE to install.	下载所选版本并核对校验值，重启游戏后完成安装。
+Uninstall mod	卸载模组
+Remove the selected mod on restart.	下次重启游戏时卸载所选模组。
+Check at startup	启动时检查
+Check the selected source in the background when the game starts.	游戏启动时在后台检查所选来源是否有更新。
+Ready to check for updates	已就绪，可检查更新
+Paste a mod URL to begin	请先粘贴模组网址
+Pending operation failed. Check the mods folder and restart PE.	待处理操作失败，请检查 mods 目录并重启游戏。
